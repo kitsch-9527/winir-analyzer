@@ -1,0 +1,36 @@
+{
+  "name": "嵌套样本",
+  "count": 42,
+  "ratio": 0.25,
+  "tags": [
+    "alpha",
+    "beta",
+    "中文标签"
+  ],
+  "nested": {
+    "level1": {
+      "level2": {
+        "deep": true,
+        "items": [
+          1,
+          2,
+          3
+        ]
+      }
+    }
+  },
+  "records": [
+    {
+      "id": 1,
+      "score": 98.5,
+      "ok": true
+    },
+    {
+      "id": 2,
+      "score": 77.25,
+      "ok": false
+    }
+  ],
+  "empty_list": [],
+  "null_value": null
+}

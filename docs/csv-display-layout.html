@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CSV 显示组件 v4 — 导航标签 + 下级菜单</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #1d232a;
+    color: #e0e0e0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+    padding: 24px;
+  }
+  .container { max-width: 1200px; margin: 0 auto; }
+
+  /* ============================================================ */
+  /*  顶部 Nav 标签栏（桌面）                                        */
+  /* ============================================================ */
+  .nav-bar {
+    display: flex;
+    gap: 0;
+    margin-bottom: 28px;
+    border-bottom: 1px solid #3a4350;
+    flex-wrap: wrap;
+  }
+  .nav-item {
+    position: relative;
+    padding: 10px 18px;
+    font-size: 14px;
+    color: #909090;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: color .15s, border-color .15s;
+    white-space: nowrap;
+    user-select: none;
+  }
+  .nav-item:hover {
+    color: #c0c0c0;
+  }
+  .nav-item.active {
+    color: #60a5fa;
+    border-bottom-color: #60a5fa;
+    font-weight: 600;
+  }
+  .nav-item .dropdown-arrow {
+    display: inline-block;
+    margin-left: 4px;
+    font-size: 10px;
+    transition: transform .15s;
+  }
+  .nav-item .dropdown-arrow.open {
+    transform: rotate(180deg);
+  }
+
+  /* ---- 下级菜单（Dropdown） ---- */
+  .nav-item .submenu {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    min-width: 200px;
+    background: #252d36;
+    border: 1px solid #3a4350;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    z-index: 100;
+    padding: 6px 0;
+    margin-top: 0;
+  }
+  .nav-item:hover .submenu {
+    display: block;
+  }
+  .submenu-item {
+    display: block;
+    padding: 8px 14px;
+    font-size: 13px;
+    color: #c0c0c0;
+    cursor: pointer;
+    transition: background .1s;
+    white-space: nowrap;
+  }
+  .submenu-item:hover {
+    background: #2d3748;
+    color: #60a5fa;
+  }
+  .submenu-item .sub-desc {
+    display: block;
+    font-size: 11px;
+    color: #606060;
+    margin-top: 2px;
+  }
+  .submenu-item.active {
+    color: #60a5fa;
+    font-weight: 600;
+    background: #1e3a5f40;
+  }
+
+  /* ============================================================ */
+  /*  页面标题区                                                    */
+  /* ============================================================ */
+  .page-title-bar {
+    margin-bottom: 20px;
+  }
+  .page-title {
+    font-size: 20px;
+    font-weight: 700;
+    color: #f0f0f0;
+  }
+  .page-breadcrumb {
+    font-size: 12px;
+    color: #606060;
+    margin-top: 2px;
+  }
+  .page-breadcrumb span { color: #808080; }
+
+  /* ============================================================ */
+  /*  CSV 卡片                                                      */
+  /* ============================================================ */
+  .section {
+    background: #2a323c;
+    border: 1px solid #3a4350;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: #252d36;
+    border-bottom: 1px solid #3a4350;
+  }
+  .section-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #e0e0e0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .section-title .meta {
+    font-size: 11px;
+    color: #606060;
+    font-weight: 400;
+  }
+  .section-search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .section-search input {
+    background: #1d232a;
+    border: 1px solid #3a4350;
+    border-radius: 6px;
+    color: #e0e0e0;
+    font-size: 13px;
+    padding: 6px 12px;
+    width: 220px;
+    outline: none;
+    transition: border-color .15s;
+  }
+  .section-search input:focus { border-color: #60a5fa; }
+  .section-search button {
+    background: #3a4350;
+    border: none;
+    border-radius: 6px;
+    color: #e0e0e0;
+    cursor: pointer;
+    font-size: 13px;
+    padding: 6px 14px;
+    transition: background .15s;
+  }
+  .section-search button:hover { background: #4a5568; }
+
+  /* ---- 表格 ---- */
+  .table-shell {
+    overflow: auto;
+    height: 460px;
+  }
+  .table-shell table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    font-family: "JetBrains Mono", "Consolas", "SF Mono", monospace;
+  }
+  .table-shell thead { position: sticky; top: 0; z-index: 10; }
+  .table-shell thead th {
+    background: #1d232a;
+    border-bottom: 1px solid #3a4350;
+    border-right: 1px solid #2a323c;
+    color: #909090;
+    font-weight: 600;
+    font-size: 11px;
+    padding: 8px 10px;
+    text-align: left;
+    white-space: nowrap;
+    user-select: none;
+    position: relative;
+  }
+  .table-shell thead th.sortable { cursor: pointer; }
+  .table-shell thead th.sortable:hover { color: #60a5fa; }
+  .table-shell thead th .sort-indicator {
+    display: inline-block;
+    margin-left: 4px;
+    font-size: 10px;
+    color: #60a5fa;
+  }
+  .table-shell thead th .resize-handle {
+    position: absolute;
+    right: 0; top: 0; bottom: 0;
+    width: 4px;
+    cursor: col-resize;
+  }
+  .table-shell thead th .resize-handle:hover { background: #60a5fa60; }
+  .table-shell tbody tr:nth-child(even) { background: #252d36; }
+  .table-shell tbody tr:hover { background: #2d374850; }
+  .table-shell tbody td {
+    border-bottom: 1px solid #2a323c;
+    border-right: 1px solid #2a323c;
+    padding: 6px 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 200px;
+  }
+  .table-shell tbody td.text-right {
+    text-align: right;
+    font-feature-settings: "tnum";
+  }
+  .row-num {
+    color: #606060;
+    font-size: 11px;
+    text-align: right;
+    padding-right: 8px;
+    width: 48px;
+  }
+
+  /* ---- 底部 ---- */
+  .section-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 16px;
+    border-top: 1px solid #3a4350;
+    font-size: 12px;
+    color: #707070;
+  }
+
+  /* ---- 空 / 错误 / 加载 ---- */
+  .empty-state, .error-state, .loading-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 64px 24px;
+    text-align: center;
+  }
+  .empty-state { color: #606060; }
+  .error-state { color: #f87171; }
+  .error-state button {
+    margin-top: 12px;
+    background: #f8717120;
+    border: 1px solid #f8717150;
+    border-radius: 6px;
+    color: #f87171;
+    cursor: pointer;
+    font-size: 13px;
+    padding: 6px 16px;
+  }
+  .loading-state { color: #707070; gap: 12px; }
+  .spinner {
+    width: 28px; height: 28px;
+    border: 3px solid #3a4350;
+    border-top-color: #60a5fa;
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---- 搜索高亮 ---- */
+  mark.highlight {
+    background: #facc1560;
+    border-radius: 2px;
+    color: inherit;
+  }
+
+  /* ---- 导航完整映射表 ---- */
+  .route-map {
+    margin-top: 40px;
+    background: #252d36;
+    border: 1px solid #3a4350;
+    border-radius: 8px;
+    padding: 16px 20px;
+  }
+  .route-map h3 {
+    font-size: 13px;
+    color: #909090;
+    margin-bottom: 12px;
+    font-weight: 600;
+  }
+  .route-map table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    font-family: monospace;
+  }
+  .route-map th {
+    padding: 6px 10px;
+    text-align: left;
+    color: #707070;
+    border-bottom: 1px solid #3a4350;
+    font-weight: 600;
+  }
+  .route-map td {
+    padding: 6px 10px;
+    border-bottom: 1px solid #2a323c;
+  }
+  .route-map .tag {
+    display: inline-block;
+    background: #1e3a5f;
+    color: #60a5fa;
+    font-size: 10px;
+    padding: 1px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- ============================================================ -->
+  /*  顶部 Nav 标签栏                                               */
+  /*  ============================================================ */
+  <div class="nav-bar">
+
+    <!-- 单 source 标签: 直接跳转 -->
+    <div class="nav-item">
+      系统信息
+    </div>
+    <div class="nav-item active">
+      进程列表
+    </div>
+    <div class="nav-item">
+      端口占用
+    </div>
+    <div class="nav-item">
+      驱动列表
+    </div>
+
+    <!-- 多 source 标签: 带下级菜单 -->
+    <div class="nav-item">
+      事件日志
+      <span class="dropdown-arrow">▼</span>
+      <div class="submenu">
+        <div class="submenu-item active">
+          System
+          <span class="sub-desc">exported System (15 days)</span>
+        </div>
+        <div class="submenu-item">
+          Setup
+          <span class="sub-desc">exported Setup (15 days)</span>
+        </div>
+        <div class="submenu-item">
+          Application
+          <span class="sub-desc">exported Application (15 days)</span>
+        </div>
+        <div class="submenu-item">
+          Security
+          <span class="sub-desc">exported Security (15 days)</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ============================================================ -->
+  /*  当前页面: 进程列表 (CsvPage)                                   */
+  /*  ============================================================ -->
+  <div class="page-title-bar">
+    <div class="page-title">进程列表</div>
+    <div class="page-breadcrumb">
+      <span>source:</span> system/procList.csv
+      <span style="margin-left:16px;">module:</span> process-tree
+      <span style="margin-left:16px;">rows:</span> 643
+      <span style="margin-left:16px;">render:</span> csv-table
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <div class="section-title">
+        process-list
+        <span class="meta">643 条</span>
+      </div>
+      <div class="section-search">
+        <input type="text" placeholder="搜索进程…" />
+        <button>搜索</button>
+      </div>
+    </div>
+
+    <div class="table-shell">
+      <table>
+        <thead>
+          <tr>
+            <th class="row-num" style="position:sticky;left:0;z-index:11;background:#1d232a;">#</th>
+            <th class="sortable">名称 <span class="sort-indicator">▲</span><div class="resize-handle"></div></th>
+            <th class="sortable">PID <div class="resize-handle"></div></th>
+            <th class="sortable">PPID <div class="resize-handle"></div></th>
+            <th class="sortable">CPU % <span class="sort-indicator">▼</span><div class="resize-handle"></div></th>
+            <th class="sortable">工作集<div class="resize-handle"></div></th>
+            <th class="sortable">路径<div class="resize-handle"></div></th>
+            <th class="sortable">公司名 <div class="resize-handle"></div></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="row-num" style="position:sticky;left:0;background:#252d36;">1</td>
+            <td>chrome.exe</td>
+            <td class="text-right">12345</td>
+            <td class="text-right">8900</td>
+            <td class="text-right">12.5</td>
+            <td class="text-right">167,772</td>
+            <td>C:\Program Files\Google\Chrome\chrome.exe</td>
+            <td>Google LLC</td>
+          </tr>
+          <tr>
+            <td class="row-num" style="position:sticky;left:0;background:#1d232a;">2</td>
+            <td><mark class="highlight">chrome</mark>.exe</td>
+            <td class="text-right">12346</td>
+            <td class="text-right">8900</td>
+            <td class="text-right">8.2</td>
+            <td class="text-right">98,304</td>
+            <td>C:\Program Files\Google\Chrome\chrome.exe</td>
+            <td>Google LLC</td>
+          </tr>
+          <tr>
+            <td class="row-num" style="position:sticky;left:0;background:#252d36;">3</td>
+            <td>python.exe</td>
+            <td class="text-right">67890</td>
+            <td class="text-right">1234</td>
+            <td class="text-right">3.2%</td>
+            <td class="text-right">8,388</td>
+            <td>C:\Python311\python.exe</td>
+            <td>PSF</td>
+          </tr>
+          <tr>
+            <td class="row-num" style="position:sticky;left:0;background:#1d232a;">4</td>
+            <td>explorer.exe</td>
+            <td class="text-right">9012</td>
+            <td class="text-right">4988</td>
+            <td class="text-right">1.0%</td>
+            <td class="text-right">4,194</td>
+            <td>C:\Windows\explorer.exe</td>
+            <td>Microsoft Corp.</td>
+          </tr>
+          <tr>
+            <td class="row-num" style="position:sticky;left:0;background:#252d36;">5</td>
+            <td>svchost.exe</td>
+            <td class="text-right">1592</td>
+            <td class="text-right">1032</td>
+            <td class="text-right">0.0</td>
+            <td class="text-right">-</td>
+            <td>C:\Windows\System32\svchost.exe</td>
+            <td>Microsoft Corp.</td>
+          </tr>
+          <tr>
+            <td class="row-num" style="position:sticky;left:0;background:#1d232a;">6</td>
+            <td>csrss.exe</td>
+            <td class="text-right">1032</td>
+            <td class="text-right">0</td>
+            <td class="text-right">0</td>
+            <td class="text-right">-</td>
+            <td>csrss.exe</td>
+            <td>csrss.exe</td>
+          </tr>
+          <tr>
+            <td class="row-num" style="position:sticky;left:0;background:#252d36;">7</td>
+            <td>postgres.exe</td>
+            <td class="text-right">8704</td>
+            <td class="text-right">0</td>
+            <td class="text-right">0</td>
+            <td class="text-right">-</td>
+            <td>postgres.exe</td>
+            <td>postgres.exe</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="section-footer">
+      <span>显示 7 / 643 条</span>
+      <span style="display:flex;align-items:center;gap:8px;">
+        <span>搜索匹配: -</span>
+        <span style="color:#3a4350;">|</span>
+        <span>CPU % 降序</span>
+      </span>
+    </div>
+  </div>
+
+  <!-- ============================================================ -->
+  /*  完整路由映射表                                                 */
+  /*  ============================================================ -->
+  <div class="route-map">
+    <h3>▸ 真实数据集完整映射 — base_20260623_112145</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Nav 标签</th>
+          <th>类型</th>
+          <th>页面组件</th>
+          <th>source</th>
+          <th>render</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>系统信息</td>
+          <td><span class="tag">直接</span></td>
+          <td>TabularPage</td>
+          <td>system/sysinfo.json</td>
+          <td>json-table</td>
+        </tr>
+        <tr style="background:#1e3a5f30;">
+          <td style="color:#60a5fa;font-weight:600;">进程列表</td>
+          <td><span class="tag" style="background:#3a5560;color:#60d0ff;">直接 · 活跃</span></td>
+          <td style="color:#60a5fa;font-weight:600;">CsvPage</td>
+          <td>system/procList.csv</td>
+          <td>csv-table</td>
+        </tr>
+        <tr>
+          <td>端口占用</td>
+          <td><span class="tag">直接</span></td>
+          <td>CsvPage</td>
+          <td>system/netports.csv</td>
+          <td>csv-table</td>
+        </tr>
+        <tr>
+          <td>驱动列表</td>
+          <td><span class="tag">直接</span></td>
+          <td>CsvPage</td>
+          <td>system/drvlist.csv</td>
+          <td>csv-table</td>
+        </tr>
+        <tr>
+          <td>事件日志 <span style="color:#606060;font-size:10px;">▼</span></td>
+          <td><span class="tag">下级菜单</span></td>
+          <td></td>
+          <td colspan="2"></td>
+        </tr>
+        <tr style="color:#909090;font-size:11px;">
+          <td style="padding-left:32px;">├─ System</td>
+          <td><span class="tag">子项</span></td>
+          <td>EventViewerPage</td>
+          <td>event/System.evtx</td>
+          <td>evtx-view</td>
+        </tr>
+        <tr style="color:#909090;font-size:11px;">
+          <td style="padding-left:32px;">├─ Setup</td>
+          <td><span class="tag">子项</span></td>
+          <td>EventViewerPage</td>
+          <td>event/Setup.evtx</td>
+          <td>evtx-view</td>
+        </tr>
+        <tr style="color:#909090;font-size:11px;">
+          <td style="padding-left:32px;">├─ Application</td>
+          <td><span class="tag">子项</span></td>
+          <td>EventViewerPage</td>
+          <td>event/Application.evtx</td>
+          <td>evtx-view</td>
+        </tr>
+        <tr style="color:#909090;font-size:11px;">
+          <td style="padding-left:32px;">└─ Security</td>
+          <td><span class="tag">子项</span></td>
+          <td>EventViewerPage</td>
+          <td>event/Security.evtx</td>
+          <td>evtx-view</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+</div>
+</body>
+</html>

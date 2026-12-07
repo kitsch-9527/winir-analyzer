@@ -1,0 +1,25 @@
+{
+  "config_name": "minimal-fixture",
+  "time": "2026-01-01T00:00:00Z",
+  "total_seconds": 1.5,
+  "error": null,
+  "summary": {
+    "total": 2,
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0
+  },
+  "variables": {},
+  "sources": [
+    {
+      "path": "data/members.csv",
+      "module": "csv",
+      "label": "成员样例",
+      "render": "csv-table",
+      "badge": 2,
+      "duration": 1.5,
+      "summary": "2 行合成数据",
+      "error": null
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+[
+  {
+    "render": "csv-table",
+    "label": "CSV 表格",
+    "description": "结构化 CSV 表格查看/筛选/排序",
+    "module": "csv",
+    "extensions": ["csv"],
+    "memberDirect": true
+  },
+  {
+    "render": "json-table",
+    "label": "JSON 表格",
+    "description": "JSON 扁平化为表格",
+    "module": "json",
+    "extensions": ["json"],
+    "memberDirect": true
+  },
+  {
+    "render": "text-view",
+    "label": "文本/日志",
+    "description": "大文本查看、编码检测、搜索",
+    "module": "text",
+    "extensions": ["txt", "log", "csv", "md", "json", "xml", "ini", "cfg", "conf"],
+    "memberDirect": true
+  },
+  {
+    "render": "reg-view",
+    "label": "注册表",
+    "description": ".reg 注册表键值树查看",
+    "module": "reg",
+    "extensions": ["reg"],
+    "memberDirect": true
+  },
+  {
+    "render": "evtx-view",
+    "label": "事件日志",
+    "description": "Windows 事件日志（.evtx）查看",
+    "module": "evtx",
+    "extensions": ["evtx"],
+    "memberDirect": true
+  },
+  {
+    "render": "folder-view",
+    "label": "备份文件夹",
+    "description": "备份文件树浏览（backup-tree.json）",
+    "module": "folder",
+    "extensions": ["json"],
+    "memberDirect": false
+  },
+  {
+    "render": "copy-view",
+    "label": "复制集",
+    "description": "复制集成员清单查看",
+    "module": "copy",
+    "extensions": ["json"],
+    "memberDirect": false
+  },
+  {
+    "render": "process-view",
+    "label": "进程证据",
+    "description": "进程清单 ↔ 详情主从联动（pid 关联，processes.csv + proc_detail/<pid>.json）",
+    "module": "process-list",
+    "extensions": [],
+    "memberDirect": false
+  },
+  {
+    "render": "sqlite-view",
+    "label": "SQLite 数据库",
+    "description": "SQLite 数据库浏览 + SQL 查询",
+    "module": "sqlite",
+    "extensions": ["db", "sqlite", "sqlite3"],
+    "memberDirect": true
+  },
+  {
+    "render": "file-tree-view",
+    "label": "文件树",
+    "description": "文件树查看（文本树 / JSON 树）",
+    "module": "file-tree",
+    "extensions": ["log", "json"],
+    "memberDirect": false
+  }
+]

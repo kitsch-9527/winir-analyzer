@@ -1,0 +1,41 @@
+{
+  "schema_version": 2,
+  "config_name": "epi-v2-fixture",
+  "time": "2026-10-12T16:00:00+08:00",
+  "total_seconds": 3.25,
+  "target": {
+    "os": "windows",
+    "hostname": "LAB-PC"
+  },
+  "summary": {
+    "total": 2,
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0
+  },
+  "variables": {},
+  "sources": [
+    {
+      "path": "logs/app.log",
+      "module": "text-output",
+      "label": "GBK 日志（编码声明）",
+      "render": "text-view",
+      "encoding": "gbk",
+      "badge": 0,
+      "duration": 0.5,
+      "summary": "消费端 MUST 按 gbk 解码，不得猜测"
+    },
+    {
+      "path": "logs/agg",
+      "module": "copy",
+      "label": "日志文件夹（聚合流）",
+      "render": "log-folder",
+      "badge": 0,
+      "duration": 2.75,
+      "files": [
+        { "path": "logs/agg/a.log", "size": 12, "render": "text-view" },
+        { "path": "logs/agg/b.log", "size": 7, "render": "text-view" }
+      ]
+    }
+  ]
+}

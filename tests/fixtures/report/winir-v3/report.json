@@ -1,0 +1,24 @@
+{
+  "config_name": "Example",
+  "time": "2026-01-01T00:00:00Z",
+  "total_seconds": 0,
+  "summary": {
+    "total": 1,
+    "passed": 0,
+    "failed": 0,
+    "skipped": 1
+  },
+  "sources": [
+    {
+      "path": "system/example.txt",
+      "module": "system",
+      "label": "Optional source",
+      "render": "text-view",
+      "badge": -1,
+      "duration": 0,
+      "error": ""
+    }
+  ],
+  "variables": {},
+  "renderer_version": 3
+}

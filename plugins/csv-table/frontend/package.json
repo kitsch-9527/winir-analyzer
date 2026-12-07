@@ -1,0 +1,14 @@
+{
+  "name": "@hotech/plugin-csv-table",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.tsx",
+  "dependencies": {
+    "@hotech/ui": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^18.0.0",
+    "react-dom": "^18.0.0"
+  }
+}

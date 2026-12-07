@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Process Tree Viewer — v2</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root.dark{--bg:#0f1117;--bg-card:#181a24;--bg-hover:#222438;--bg-selected:#2a2d44;--bg-toolbar:#13151f;--border:#2a2d3e;--border-light:#363950;--text:#e2e4eb;--text-muted:#888aa0;--text-dim:#5c5e75;--accent:#4a6cf7;--green:#34d399;--yellow:#fbbf24;--red:#f87171;--orange:#fb923c;--font-mono:'Cascadia Code','JetBrains Mono','Consolas',monospace;--font-sans:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:13px;overflow:hidden}
+.app{display:flex;flex-direction:column;height:100vh}
+.toolbar{display:flex;align-items:center;gap:12px;padding:8px 16px;background:var(--bg-toolbar);border-bottom:1px solid var(--border);min-height:44px;flex-shrink:0}
+.toolbar .title{font-size:13px;font-weight:600;color:var(--text-muted);letter-spacing:.5px}
+.toolbar .badge{font-size:11px;color:var(--text-dim);background:var(--bg-card);padding:2px 8px;border-radius:10px;border:1px solid var(--border-light)}
+.search-box{display:flex;align-items:center;gap:6px;margin-left:auto;background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:2px 8px;min-width:240px}
+.search-box:focus-within{border-color:var(--accent)}
+.search-box input{background:none;border:none;color:var(--text);outline:none;font-size:12px;padding:5px 0;width:100%;font-family:var(--font-sans)}
+.search-box input::placeholder{color:var(--text-dim)}
+.main-area{display:flex;flex-direction:column;flex:1;min-height:0}
+.col-headers{display:flex;align-items:center;padding:0 16px 0 0;background:var(--bg-card);border-bottom:1px solid var(--border);font-size:11px;font-weight:600;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;height:28px;flex-shrink:0;user-select:none}
+.col-headers>div{padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.col-name{flex:1;padding-left:16px}.col-pid{width:66px;text-align:right}.col-cpu{width:76px;text-align:right}.col-ws{width:96px;text-align:right}
+.col-threads{width:56px;text-align:right}.col-handles{width:56px;text-align:right}.col-session{width:56px;text-align:center}.col-sig{width:36px;text-align:center}.col-arch{width:36px;text-align:center}
+.tree-container{flex:1;overflow-y:auto;overflow-x:hidden;min-height:0;background:var(--bg)}
+.tree-container::-webkit-scrollbar{width:6px}
+.tree-container::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+.tree-row{display:flex;align-items:center;height:28px;cursor:pointer;padding-right:16px;border-bottom:1px solid var(--border)}
+.tree-row:hover{background:var(--bg-hover)}
+.tree-row.selected{background:var(--bg-selected)}
+.tree-row .cell-name{flex:1;display:flex;align-items:center;font-size:12px;padding-left:0;min-width:0}
+.indent-unit{display:inline-flex;align-items:center;justify-content:center;width:18px;height:28px;flex-shrink:0;position:relative}
+.indent-unit::before{content:'';position:absolute;left:50%;top:0;bottom:0;border-left:1px solid var(--border-light)}
+.indent-unit.last-ancestor::before{display:none}
+.connector{width:18px;height:28px;flex-shrink:0;position:relative;display:inline-flex}
+.connector::before{content:'';position:absolute;left:50%;top:0;bottom:0;border-left:1px solid var(--border-light)}
+.connector.last::before{bottom:50%}
+.connector::after{content:'';position:absolute;left:50%;top:50%;width:50%;border-top:1px solid var(--border-light)}
+.expander{width:18px;height:28px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:var(--text-muted);font-size:10px;transition:transform .15s}
+.expander.open{transform:rotate(90deg)}
+.expander.no-children{visibility:hidden}
+.proc-icon{width:16px;height:16px;flex-shrink:0;margin-right:4px;border-radius:3px;display:inline-flex;align-items:center;justify-content:center;font-size:10px}
+.proc-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;min-width:0}
+.svc-badge{display:inline-flex;align-items:center;gap:2px;margin-left:5px;padding:0 5px;height:16px;background:var(--bg);border:1px solid var(--border-light);border-radius:8px;font-size:10px;color:var(--text-dim);white-space:nowrap;flex-shrink:0;cursor:pointer}
+.svc-badge:hover{background:var(--bg-hover);color:var(--text-muted);border-color:var(--accent)}
+.svc-badge .svc-dot{width:5px;height:5px;border-radius:50%;background:var(--green);flex-shrink:0}
+.cell-pid{width:66px;text-align:right;color:var(--text-muted);font-family:var(--font-mono);font-size:11px;padding:0 8px}
+.cell-cpu{width:76px;text-align:right;font-family:var(--font-mono);font-size:11px;padding:0 8px}
+.cell-ws{width:96px;text-align:right;font-family:var(--font-mono);font-size:11px;padding:0 8px}
+.cell-threads{width:56px;text-align:right;font-family:var(--font-mono);font-size:11px;color:var(--text-muted);padding:0 8px}
+.cell-handles{width:56px;text-align:right;font-family:var(--font-mono);font-size:11px;color:var(--text-muted);padding:0 8px}
+.cell-session{width:56px;text-align:center;font-size:11px;color:var(--text-dim);padding:0 8px}
+.cell-arch{width:36px;text-align:center;font-size:10px;padding:0 4px}
+.cell-sig{width:36px;text-align:center;display:inline-flex;align-items:center;justify-content:center;padding:0 4px}
+.sig-ok{color:var(--green);font-size:13px;font-weight:700}
+.sig-none{color:var(--text-dim);font-size:11px}
+.sig-empty{color:var(--text-dim);font-size:13px}
+.divider{height:4px;background:var(--bg-toolbar);cursor:row-resize;flex-shrink:0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:center}
+.divider::after{content:'\22EE';color:var(--text-dim);font-size:10px}
+.bottom-panel{background:var(--bg-card);border-top:1px solid var(--border);flex-shrink:0;overflow-y:auto;min-height:100px;max-height:40%}
+.info-grid{display:grid;grid-template-columns:100px 1fr 100px 1fr;gap:2px 16px;padding:10px 16px}
+.info-grid .label{color:var(--text-dim);font-size:11px;font-weight:500;padding:2px 0}
+.info-grid .value{color:var(--text);font-size:12px;padding:2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.info-grid .value.mono{font-family:var(--font-mono);font-size:11px}
+.empty-state{display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-dim);font-size:13px;padding:20px}
+.elevated-badge{font-size:9px;padding:1px 4px;border-radius:3px;font-weight:600}
+.elevated-badge.yes{background:var(--orange);color:#000}
+.elevated-badge.no{background:var(--border);color:var(--text-dim)}
+.no-selection{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--text-dim);gap:6px;padding:20px}
+mark{background:var(--yellow);color:#000;border-radius:2px;padding:0 2px}
+.detail-overlay{position:fixed;top:0;left:0;right:0;bottom:0;z-index:999;background:transparent}
+.detail-card{position:fixed;z-index:1000;min-width:480px;max-width:620px;max-height:75vh;overflow-y:auto;background:var(--bg-card);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 32px rgba(0,0,0,.5);display:flex;flex-direction:column}
+.detail-card::-webkit-scrollbar{width:4px}
+.detail-card::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.dc-header{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--bg-card)}
+.dc-close{cursor:pointer;color:var(--text-dim);font-size:20px;line-height:1;padding:0 4px;border:none;background:none;margin-left:auto}
+.dc-close:hover{color:var(--text)}
+.dc-body{padding:12px 16px 16px}
+.dc-tab-bar{display:flex;border-bottom:1px solid var(--border);background:var(--bg-toolbar);padding:0 12px}
+.dc-tab-bar .tab-item{padding:5px 12px;font-size:12px;color:var(--text-muted);cursor:pointer;border-bottom:2px solid transparent;font-weight:500;user-select:none}
+.dc-tab-bar .tab-item:hover{color:var(--text)}
+.dc-tab-bar .tab-item.active{color:var(--text);border-bottom-color:var(--accent)}
+.dc-tab-content{display:none}
+.dc-tab-content.active{display:block}
+.dc-grid{display:grid;grid-template-columns:100px 1fr;gap:3px 12px;font-size:12px}
+.dc-grid .dc-label{color:var(--text-dim);padding:2px 0}
+.dc-grid .dc-value{color:var(--text);padding:2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dc-grid .dc-value.mono{font-family:var(--font-mono);font-size:11px}
+.dc-grid .dc-value pre{font-family:var(--font-mono);font-size:11px;white-space:pre-wrap;word-break:break-all;background:var(--bg);padding:6px;border-radius:4px;max-height:120px;overflow-y:auto;margin:0}
+.dc-section-title{font-size:11px;font-weight:600;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+.dc-svc-table{width:100%;border-collapse:collapse;margin-top:4px}
+.dc-svc-table th{text-align:left;font-size:11px;color:var(--text-dim);font-weight:600;padding:3px 6px;border-bottom:1px solid var(--border)}
+.dc-svc-table td{font-size:12px;padding:3px 6px;border-bottom:1px solid var(--border);color:var(--text)}
+.dc-svc-table tr:hover{background:var(--bg-hover)}
+.dc-svc-name{font-family:var(--font-mono);font-size:11px;color:var(--text-muted)}
+.dc-sig-list{list-style:none;margin-top:4px}
+.dc-sig-item{display:flex;align-items:center;gap:6px;padding:4px 6px;background:var(--bg);border-radius:4px;margin-bottom:3px;font-size:12px}
+.dc-file-times{display:flex;gap:16px;margin-top:6px;font-size:11px;color:var(--text-muted);flex-wrap:wrap}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="toolbar">
+    <span class="title">&#x1F4BB; 进程树</span>
+    <span class="badge">30 根 / 479 进程</span>
+    <div class="search-box">
+      <input type="text" id="searchInput" placeholder="搜索进程名、PID、路径..." oninput="onSearch(this.value)">
+    </div>
+  </div>
+  <div class="main-area">
+    <div class="col-headers">
+      <div class="col-name">进程名</div>
+      <div class="col-pid">PID</div>
+      <div class="col-cpu">CPU</div>
+      <div class="col-ws">工作集</div>
+      <div class="col-threads">线程</div>
+      <div class="col-handles">句柄</div>
+      <div class="col-session">会话</div>
+      <div class="col-arch">架构</div>
+      <div class="col-sig">签名</div>
+    </div>
+    <div class="tree-container" id="treeContainer"></div>
+    <div class="divider" id="divider"></div>
+    <div class="bottom-panel" id="bottomPanel">
+      <div id="bottomContent">
+        <div class="no-selection"><div style="font-size:28px;opacity:.3">&#x1F4CB;</div><div>选择一个进程查看信息</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="detailOverlay" style="display:none" onclick="closeDetail()"></div>
+<div id="detailCard" style="display:none"></div>
+
+<script>
+// ===== DATA =====
+const DATA = [{"process":{"name":"System Idle Process","pid":0,"ppid":0,"session_id":0,"path":"System Idle Process","cpu_percent":0,"working_set_kb":0,"private_bytes_kb":0,"thread_count":0,"handle_count":0,"create_time":"","is_64bit":true,"is_elevated":false,"services":[{"name":"ADPSvc","display_name":"ADPSvc"},{"name":"ALG","display_name":"Application Layer Gateway Service"},{"name":"AppIDSvc","display_name":"Application Identity"},{"name":"AppMgmt","display_name":"Application Management"},{"name":"AppReadiness","display_name":"App Readiness"},{"name":"AppVClient","display_name":"Microsoft App-V Client"},{"name":"ApxSvc","display_name":"Windows 虚拟音频设备代理服务"},{"name":"AssignedAccessManagerSvc","display_name":"AssignedAccessManager 服务"},{"name":"…","display_name":"(178 more)"}],"file_info":{"exists":false}},"children":[{"process":{"name":"System","pid":4,"ppid":0,"session_id":0,"cpu_percent":1.28,"working_set_kb":6120,"private_bytes_kb":56,"thread_count":332,"handle_count":10535,"create_time":"2026-07-03 13:31:23","is_64bit":true,"is_elevated":false},"children":[{"process":{"name":"Registry","pid":224,"ppid":4,"session_id":0,"user_name":"SYSTEM","cpu_percent":0,"working_set_kb":48736,"private_bytes_kb":16144,"thread_count":4,"handle_count":0,"create_time":"2026-07-03 13:31:19","is_64bit":true,"is_elevated":false},"children":[]},{"process":{"name":"smss.exe","pid":740,"ppid":4,"session_id":0,"user_name":"SYSTEM","path":"C:\\Windows\\System32\\smss.exe","description":"Windows 会话管理器","company":"Microsoft Corporation","file_version":"6.2.26100.6780","cpu_percent":0,"working_set_kb":1432,"private_bytes_kb":1164,"thread_count":2,"handle_count":58,"create_time":"2026-07-03 13:31:23","is_64bit":true,"is_elevated":false,"file_info":{"exists":true,"path":"C:\\Windows\\System32\\smss.exe","company":"Microsoft Corporation","publisher":"Microsoft Windows Publisher","version":"6.2.26100.6780","description":"Windows 会话管理器","sha1":"ade8615ec0d04cd91fb9e8362e589a676d63b28c","signature":{"signatures":[{"signer":"Microsoft Windows Publisher","signer_org":"Microsoft Corporation","digest_algo":"sha256","is_valid":true}]},"file_times":{"create":1645702894,"modify":1645702894,"access":1666859059}}},"children":[]},{"process":{"name":"Memory Compression","pid":3848,"ppid":4,"session_id":0,"cpu_percent":0,"working_set_kb":3412364,"private_bytes_kb":7332,"thread_count":70,"handle_count":0,"create_time":"2026-07-03 13:31:39","is_64bit":true,"is_elevated":false},"children":[]}]}]},{"process":{"name":"wininit.exe","pid":776,"ppid":676,"session_id":0,"user_name":"SYSTEM","path":"C:\\Windows\\System32\\wininit.exe","description":"Windows 启动应用程序","company":"Microsoft Corporation","file_version":"6.2.26100.7051","cpu_percent":0,"working_set_kb":8728,"private_bytes_kb":1548,"thread_count":1,"handle_count":160,"create_time":"2026-07-03 13:31:34","is_64bit":true,"is_elevated":false,"file_info":{"exists":true,"path":"C:\\Windows\\System32\\wininit.exe","company":"Microsoft Corporation","publisher":"Microsoft Windows Publisher","version":"6.2.26100.7051","description":"Windows 启动应用程序","sha1":"5c7872262ba9a608c319c1ca5bc573fda4af0cc5","signature":{"signatures":[{"signer":"Microsoft Windows Publisher","signer_org":"Microsoft Corporation","digest_algo":"sha256","is_valid":true}]},"file_times":{"create":1645702896,"modify":1645702896,"access":1666859057}}},"children":[{"process":{"name":"services.exe","pid":1240,"ppid":776,"session_id":0,"user_name":"SYSTEM","path":"C:\\Windows\\System32\\services.exe","description":"服务和控制器应用","company":"Microsoft Corporation","file_version":"6.2.26100.7051","cpu_percent":0,"working_set_kb":20648,"private_bytes_kb":7340,"thread_count":9,"handle_count":961,"create_time":"2026-07-03 13:31:38","is_64bit":true,"is_elevated":false,"file_info":{"exists":true,"path":"C:\\Windows\\System32\\services.exe","company":"Microsoft Corporation","publisher":"Microsoft Windows Publisher","version":"6.2.26100.7051","description":"服务和控制器应用","sha1":"7e4475d1304cd4ad35b3b12cf56d0daa62d75481","signature":{"signatures":[{"signer":"Microsoft Windows Publisher","signer_org":"Microsoft Corporation","digest_algo":"sha256","is_valid":true}]},"file_times":{"create":1645702874,"modify":1645702874,"access":1666859057}}},"children":[{"process":{"name":"svchost.exe","pid":1052,"ppid":1240,"session_id":0,"user_name":"NETWORK SERVICE","path":"C:\\Windows\\System32\\svchost.exe","command_line":"C:\\Windows\\System32\\svchost.exe -k NetworkService -s TermService","description":"Windows 服务主进程","company":"Microsoft Corporation","file_version":"6.2.26100.4741","cpu_percent":0,"working_set_kb":15368,"private_bytes_kb":4968,"thread_count":34,"handle_count":496,"create_time":"2026-07-03 13:31:38","is_64bit":true,"is_elevated":true,"services":[{"name":"TermService","display_name":"Remote Desktop Services"}],"file_info":{"exists":true,"signature":{"signatures":[{"signer":"Microsoft Windows Publisher","signer_org":"Microsoft Corporation","digest_algo":"sha256","is_valid":true}]}}},"children":[]},{"process":{"name":"vmnetdhcp.exe","pid":1072,"ppid":1240,"session_id":0,"user_name":"SYSTEM","path":"C:\\Windows\\SysWOW64\\vmnetdhcp.exe","command_line":"C:\\Windows\\SysWOW64\\vmnetdhcp.exe","description":"VMware VMnet DHCP service","company":"VMware, Inc.","file_version":"17.6.3.61826","cpu_percent":0,"working_set_kb":6540,"private_bytes_kb":8032,"thread_count":2,"handle_count":108,"create_time":"2026-07-03 13:31:39","is_64bit":false,"is_elevated":true,"services":[{"name":"VMnetDHCP","display_name":"VMware DHCP Service"}],"file_info":{"exists":true,"signature":{"signatures":[{"signer":"Broadcom Inc","signer_org":"Broadcom Inc","digest_algo":"sha256","is_valid":true}]}}},"children":[]},{"process":{"name":"svchost.exe","pid":1176,"ppid":1240,"session_id":0,"user_name":"LOCAL SERVICE","path":"C:\\Windows\\System32\\svchost.exe","command_line":"C:\\Windows\\System32\\svchost.exe -k LocalServiceNetworkRestricted -p -s lmhosts","description":"Windows 服务主进程","company":"Microsoft Corporation","file_version":"6.2.26100.4741","cpu_percent":0,"working_set_kb":6840,"private_bytes_kb":1456,"thread_count":4,"handle_count":120,"create_time":"2026-07-03 13:31:38","is_64bit":true,"is_elevated":false,"services":[{"name":"lmhosts","display_name":"TCP/IP NetBIOS Helper"}],"file_info":{"exists":true,"signature":{"signatures":[{"signer":"Microsoft Windows Publisher","signer_org":"Microsoft Corporation","digest_algo":"sha256","is_valid":true}]}}},"children":[]},{"process":{"name":"svchost.exe","pid":1284,"ppid":1240,"session_id":0,"user_name":"LOCAL SERVICE","path":"C:\\Windows\\System32\\svchost.exe","command_line":"C:\\Windows\\system32\\svchost.exe -k LocalServiceNetworkRestricted -p -s TimeBrokerSvc","description":"Windows 服务主进程","company":"Microsoft Corporation","file_version":"6.2.26100.4741","cpu_percent":0,"working_set_kb":15864,"private_bytes_kb":2464,"thread_count":3,"handle_count":241,"create_time":"2026-07-03 13:31:38","is_64bit":true,"is_elevated":false,"services":[{"name":"TimeBrokerSvc","display_name":"Time Broker"}],"file_info":{"exists":true,"signature":{"signatures":[{"signer":"Microsoft Windows Publisher","signer_org":"Microsoft Corporation","digest_algo":"sha256","is_valid":true}]}}},"children":[]},{"process":{"name":"svchost.exe","pid":1412,"ppid":1240,"session_id":0,"user_name":"SYSTEM","path":"C:\\Windows\\System32\\svchost.exe","command_line":"C:\\Windows\\system32\\svchost.exe -k DcomLaunch -p","description":"Windows 服务主进程","company":"Microsoft Corporation","file_version":"6.2.26100.4741","cpu_percent":0,"working_set_kb":42920,"private_bytes_kb":15260,"thread_count":17,"handle_count":1291,"create_time":"2026-07-03 13:31:38","is_64bit":true,"is_elevated":true,"services":[{"name":"BrokerInfrastructure","display_name":"Background Tasks Infrastructure Service"},{"name":"DcomLaunch","display_name":"DCOM Server Process Launcher"},{"name":"PlugPlay","display_name":"Plug and Play"},{"name":"Power","display_name":"Power"},{"name":"SystemEventsBroker","display_name":"System Events Broker"}],"file_info":{"exists":true,"signature":{"signatures":[{"signer":"Microsoft Windows Publisher","signer_org":"Microsoft Corporation","digest_algo":"sha256","is_valid":true}]}}},"children":[{"process":{"name":"smartscreen.exe","pid":9284,"ppid":1412,"session_id":1,"user_name":"kitsch","path":"C:\\Windows\\System32\\smartscreen.exe","command_line":"C:\\Windows\\System32\\smartscreen.exe -Embedding","description":"Windows Defender SmartScreen","company":"Microsoft Corporation","file_version":"6.2.26100.6780","cpu_percent":0,"working_set_kb":14256,"private_bytes_kb":2748,"thread_count":4,"handle_count":179,"create_time":"2026-07-06 10:09:50","is_64bit":true,"is_elevated":false,"file_info":{"exists":true,"signature":{"signatures":[]}}},"children":[]},{"process":{"name":"WmiPrvSE.exe","pid":9324,"ppid":1412,"session_id":0,"user_name":"SYSTEM","path":"C:\\Windows\\System32\\wbem\\WmiPrvSE.exe","command_line":"C:\\Windows\\system32\\wbem\\wmiprvse.exe","description":"WMI Provider Host","company":"Microsoft Corporation","file_version":"6.2.26100.7051","cpu_percent":0,"working_set_kb":19784,"private_bytes_kb":11260,"thread_count":4,"handle_count":273,"create_time":"2026-07-03 13:31:44","is_64bit":true,"is_elevated":true,"file_info":{"exists":true,"signature":{"signatures":[]}}},"children":[]},{"process":{"name":"WmiPrvSE.exe","pid":9332,"ppid":1412,"session_id":0,"user_name":"NETWORK SERVICE","path":"C:\\Windows\\System32\\wbem\\WmiPrvSE.exe","command_line":"C:\\Windows\\system32\\wbem\\wmiprvse.exe","description":"WMI Provider Host","company":"Microsoft Corporation","file_version":"6.2.26100.7051","cpu_percent":0.77,"working_set_kb":65652,"private_bytes_kb":38776,"thread_count":8,"handle_count":641,"create_time":"2026-07-03 13:31:44","is_64bit":true,"is_elevated":true,"file_info":{"exists":true,"signature":{"signatures":[]}}},"children":[]},{"process":{"name":"unsecapp.exe","pid":10088,"ppid":1412,"session_id":0,"user_name":"SYSTEM","path":"C:\\Windows\\System32\\wbem\\unsecapp.exe","command_line":"C:\\Windows\\system32\\wbem\\unsecapp.exe -Embedding","description":"Sink to receive asynchronous callbacks for WMI client application","company":"Microsoft Corporation","file_version":"6.2.26100.6690","cpu_percent":0,"working_set_kb":10972,"private_bytes_kb":2176,"thread_count":3,"handle_count":137,"create_time":"2026-07-03 13:31:45","is_64bit":true,"is_elevated":true,"file_info":{"exists":true,"signature":{"signatures":[]}}},"children":[]},{"process":{"name":"dllhost.exe","pid":10440,"ppid":1412,"session_id":1,"user_name":"kitsch","path":"C:\\Windows\\System32\\dllhost.exe","command_line":"\"C:\\Windows\\system32\\DllHost.exe\" /Processid:{34DF2523-3864-4D9C-A4E5-55673028B2DB}","description":"COM Surrogate","company":"Microsoft Corporation","file_version":"6.2.26100.1150","cpu_percent":0,"working_set_kb":10080,"private_bytes_kb":1580,"thread_count":3,"handle_count":132,"create_time":"2026-07-03 13:35:14","is_64bit":true,"is_elevated":false,"file_info":{"exists":true,"signature":{"signatures":[{"signer":"Microsoft Windows","signer_org":"Microsoft Corporation","digest_algo":"sha256","is_valid":true}]}}},"children":[]}]}]},{"process":{"name":"lsass.exe","pid":1260,"ppid":776,"session_id":0,"user_name":"SYSTEM","path":"C:\\Windows\\System32\\lsass.exe","description":"Local Security Authority Process","company":"Microsoft Corporation","file_version":"6.2.26100.6682","cpu_percent":0,"working_set_kb":36996,"private_bytes_kb":12496,"thread_count":11,"handle_count":2215,"create_time":"2026-07-03 13:31:38","is_64bit":true,"is_elevated":false,"services":[{"name":"KeyIso","display_name":"CNG Key Isolation"},{"name":"SamSs","display_name":"Security Accounts Manager"},{"name":"VaultSvc","display_name":"Credential Manager"}],"file_info":{"exists":true,"signature":{"signatures":[{"signer":"Microsoft Windows Publisher","signer_org":"Microsoft Corporation","digest_algo":"sha256","is_valid":true}]}}},"children":[]},{"process":{"name":"fontdrvhost.exe","pid":1448,"ppid":776,"session_id":0,"user_name":"UMFD-0","path":"C:\\Windows\\System32\\fontdrvhost.exe","command_line":"\"fontdrvhost.exe\"","description":"Usermode Font Driver Host","company":"Microsoft Corporation","file_version":"6.2.26100.6780","cpu_percent":0,"working_set_kb":4960,"private_bytes_kb":3176,"thread_count":5,"handle_count":43,"create_time":"2026-07-03 13:31:38","is_64bit":true,"is_elevated":false},"children":[]}]},{"process":{"name":"csrss.exe","pid":904,"ppid":988,"session_id":1,"user_name":"SYSTEM","path":"C:\\Windows\\System32\\csrss.exe","description":"Client Server Runtime Process","company":"Microsoft Corporation","file_version":"6.2.26100.1","cpu_percent":0.25,"working_set_kb":9548,"private_bytes_kb":4192,"thread_count":22,"handle_count":1680,"create_time":"2026-07-03 13:31:34","is_64bit":true,"is_elevated":false},"children":[]},{"process":{"name":"csrss.exe","pid":948,"ppid":676,"session_id":0,"user_name":"SYSTEM","path":"C:\\Windows\\System32\\csrss.exe","description":"Client Server Runtime Process","company":"Microsoft Corporation","file_version":"6.2.26100.1","cpu_percent":0,"working_set_kb":7680,"private_bytes_kb":2508,"thread_count":15,"handle_count":921,"create_time":"2026-07-03 13:31:33","is_64bit":true,"is_elevated":false},"children":[]},{"process":{"name":"winlogon.exe","pid":1104,"ppid":988,"session_id":1,"user_name":"SYSTEM","path":"C:\\Windows\\System32\\winlogon.exe","command_line":"winlogon.exe","description":"Windows 登录应用程序","company":"Microsoft Corporation","file_version":"6.2.26100.7051","cpu_percent":0,"working_set_kb":16380,"private_bytes_kb":2776,"thread_count":4,"handle_count":289,"create_time":"2026-07-03 13:31:34","is_64bit":true,"is_elevated":true},"children":[{"process":{"name":"fontdrvhost.exe","pid":1444,"ppid":1104,"session_id":1,"user_name":"UMFD-1","path":"C:\\Windows\\System32\\fontdrvhost.exe","command_line":"\"fontdrvhost.exe\"","description":"Usermode Font Driver Host","company":"Microsoft Corporation","file_version":"6.2.26100.6780","cpu_percent":0,"working_set_kb":42796,"private_bytes_kb":13164,"thread_count":5,"handle_count":43,"create_time":"2026-07-03 13:31:38","is_64bit":true,"is_elevated":false},"children":[]},{"process":{"name":"dwm.exe","pid":1904,"ppid":1104,"session_id":1,"user_name":"DWM-1","path":"C:\\Windows\\System32\\dwm.exe","command_line":"\"dwm.exe\"","description":"桌面窗口管理器","company":"Microsoft Corporation","file_version":"6.2.26100.6972","cpu_percent":0.94,"working_set_kb":182216,"private_bytes_kb":243476,"thread_count":18,"handle_count":2213,"create_time":"2026-07-03 13:31:38","is_64bit":true,"is_elevated":false},"children":[]}]},{"process":{"name":"AweSun.exe","pid":4200,"ppid":13760,"session_id":1,"user_name":"kitsch","path":"F:\\Program Files\\Oray\\AweSun\\flutter\\AweSun.exe","command_line":"\"F:\\Program Files\\Oray\\AweSun\\flutter\\AweSun.exe\" --cmd=autorun","description":"向日葵远程控制64位","company":"上海贝锐信息科技股份有限公司","file_version":"16.2.0.27059","cpu_percent":0.25,"working_set_kb":119824,"private_bytes_kb":264356,"thread_count":55,"handle_count":937,"create_time":"2026-07-03 13:32:46","is_64bit":true,"is_elevated":false,"file_info":{"exists":true,"publisher":"上海贝锐信息科技股份有限公司","signature":{"signatures":[{"signer":"上海贝锐信息科技股份有限公司","signer_org":"上海贝锐信息科技股份有限公司","digest_algo":"sha1","is_valid":true}]}},"children":[]},{"process":{"name":"explorer.exe","pid":4788,"ppid":10488,"session_id":1,"user_name":"kitsch","path":"C:\\Windows\\explorer.exe","command_line":"C:\\Windows\\Explorer.EXE","description":"Windows 资源管理器","company":"Microsoft Corporation","file_version":"6.2.26100.7051","cpu_percent":0.13,"working_set_kb":518212,"private_bytes_kb":690768,"thread_count":173,"handle_count":7650,"create_time":"2026-07-03 13:32:00","is_64bit":true,"is_elevated":false,"file_info":{"exists":true,"publisher":"Microsoft Windows","signature":{"signatures":[{"signer":"Microsoft Windows","signer_org":"Microsoft Corporation","digest_algo":"sha256","is_valid":true}]}},"children":[{"process":{"name":"AdskAccessService.exe","pid":1020,"ppid":4788,"session_id":1,"user_name":"kitsch","path":"C:\\Program Files\\Autodesk\\AdODIS\\V1\\Setup\\AdskAccessService.exe","description":"Autodesk Desktop Agent","company":"Autodesk, Inc.","file_version":"2.21.0.20","cpu_percent":0,"working_set_kb":46964,"private_bytes_kb":26500,"thread_count":11,"handle_count":340,"create_time":"2026-07-03 13:32:43","is_64bit":true,"is_elevated":false},"children":[]},{"process":{"name":"AdskAccessCore.exe","pid":3912,"ppid":4788,"session_id":1,"user_name":"kitsch","path":"C:\\Program Files\\Autodesk\\AdODIS\\V1\\Access\\AdskAccessCore.exe","description":"Autodesk Access Core","company":"Autodesk, Inc.","file_version":"2.21.0.18","cpu_percent":0,"working_set_kb":142768,"private_bytes_kb":81996,"thread_count":22,"handle_count":496,"create_time":"2026-07-03 13:32:46","is_64bit":true,"is_elevated":false},"children":[{"process":{"name":"AdskIdentityManager.exe","pid":5168,"ppid":3912,"session_id":1,"user_name":"kitsch","path":"C:\\Program Files\\Autodesk\\AdskIdentityManager\\1.18.2.1\\AdskIdentityManager.exe","description":"Autodesk Identity Manager","company":"Autodesk, Inc.","file_version":"1.18.2.1","cpu_percent":0.13,"working_set_kb":36912,"private_bytes_kb":15056,"thread_count":27,"handle_count":643,"create_time":"2026-07-03 13:32:47","is_64bit":true,"is_elevated":false},"children":[]},{"process":{"name":"AdskAccessUIHost.exe","pid":10656,"ppid":3912,"session_id":1,"user_name":"kitsch","path":"C:\\Program Files\\Autodesk\\AdODIS\\V1\\Setup\\ui-launcher\\AdskAccessUIHost.exe","description":"Autodesk Access User Interface","company":"Autodesk, Inc.","file_version":"1.0.0.19","cpu_percent":0,"working_set_kb":92396,"private_bytes_kb":83164,"thread_count":46,"handle_count":915,"create_time":"2026-07-03 13:32:52","is_64bit":true,"is_elevated":false},"children":[{"process":{"name":"AdskAccessUIHost.exe","pid":3216,"ppid":10656,"session_id":1,"user_name":"kitsch","path":"C:\\Program Files\\Autodesk\\AdODIS\\V1\\Setup\\ui-launcher\\AdskAccessUIHost.exe","description":"Autodesk Access User Interface","company":"Autodesk, Inc.","file_version":"1.0.0.19","cpu_percent":0,"working_set_kb":74592,"private_bytes_kb":58488,"thread_count":24,"handle_count":402,"create_time":"2026-07-03 13:32:54","is_64bit":true,"is_elevated":false},"children":[]},{"process":{"name":"AdskAccessUIHost.exe","pid":8632,"ppid":10656,"session_id":1,"user_name":"kitsch","path":"C:\\Program Files\\Autodesk\\AdODIS\\V1\\Setup\\ui-launcher\\AdskAccessUIHost.exe","description":"Autodesk Access User Interface","company":"Autodesk, Inc.","file_version":"1.0.0.19","cpu_percent":0,"working_set_kb":49432,"private_bytes_kb":13204,"thread_count":16,"handle_count":335,"create_time":"2026-07-03 13:32:54","is_64bit":true,"is_elevated":false},"children":[]},{"process":{"name":"AdskAccessUIHost.exe","pid":9832,"ppid":10656,"session_id":1,"user_name":"kitsch","path":"C:\\Program Files\\Autodesk\\AdODIS\\V1\\Setup\\ui-launcher\\AdskAccessUIHost.exe","description":"Autodesk Access User Interface","company":"Autodesk, Inc.","file_version":"1.0.0.19","cpu_percent":0,"working_set_kb":57272,"private_bytes_kb":29440,"thread_count":12,"handle_count":434,"create_time":"2026-07-03 13:32:54","is_64bit":true,"is_elevated":false},"children":[]}]}]},{"process":{"name":"YunDetectService.exe","pid":5100,"ppid":4788,"session_id":1,"user_name":"kitsch","path":"F:\\Program Files\\BaiduNetdisk\\YunDetectService.exe","description":"YunDetectService","company":"Baidu.com, Inc.","file_version":"8.5.2.102","cpu_percent":0,"working_set_kb":16256,"private_bytes_kb":5684,"thread_count":13,"handle_count":337,"create_time":"2026-07-03 13:32:50","is_64bit":false,"is_elevated":false},"children":[]},{"process":{"name":"OneDrive.exe","pid":5124,"ppid":4788,"session_id":1,"user_name":"kitsch","path":"C:\\Users\\kitsch\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe","description":"Microsoft OneDrive","company":"Microsoft Corporation","file_version":"26.113.614.4","cpu_percent":0,"working_set_kb":82908,"private_bytes_kb":60304,"thread_count":18,"handle_count":812,"create_time":"2026-07-03 13:32:47","is_64bit":true,"is_elevated":false},"children":[]},{"process":{"name":"Quicker.exe","pid":7052,"ppid":4788,"session_id":1,"user_name":"kitsch","path":"C:\\Program Files\\Quicker\\Quicker.exe","description":"Quicker","company":"北京立迩合讯科技有限公司","file_version":"1.44.47.0","cpu_percent":0,"working_set_kb":264052,"private_bytes_kb":247896,"thread_count":32,"handle_count":1352,"create_time":"2026-07-03 13:34:02","is_64bit":true,"is_elevated":false},"children":[{"process":{"name":"vmware.exe","pid":5972,"ppid":7052,"session_id":1,"user_name":"kitsch","path":"C:\\Program Files (x86)\\VMware\\VMware Workstation\\vmware.exe","description":"VMware Workstation","company":"VMware, Inc.","file_version":"17.6.3.61826","cpu_percent":0,"working_set_kb":95324,"private_bytes_kb":107996,"thread_count":33,"handle_count":655,"create_time":"2026-07-03 17:43:38","is_64bit":false,"is_elevated":false},"children":[{"process":{"name":"vmware-tray.exe","pid":29516,"ppid":5972,"session_id":1,"user_name":"kitsch","path":"C:\\Program Files (x86)\\VMware\\VMware Workstation\\vmware-tray.exe","description":"VMware Tray Process","company":"VMware, Inc.","file_version":"17.6.3.61826","cpu_percent":0,"working_set_kb":13600,"private_bytes_kb":4328,"thread_count":3,"handle_count":210,"create_time":"2026-07-03 17:43:47","is_64bit":false,"is_elevated":false},"children":[]}]},{"process":{"name":"chrome.exe","pid":15168,"ppid":7052,"session_id":1,"user_name":"kitsch","path":"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe","description":"Google Chrome","company":"Google LLC","file_version":"150.0.7871.46","cpu_percent":0.22,"working_set_kb":305076,"private_bytes_kb":192324,"thread_count":44,"handle_count":4274,"create_time":"2026-07-03 13:34:05","is_64bit":true,"is_elevated":false},"children":[{"process":{"name":"chrome.exe","pid":1616,"ppid":15168,"session_id":1,"user_name":"kitsch","path":"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe","description":"Google Chrome","company":"Google LLC","file_version":"150.0.7871.46","cpu_percent":0,"working_set_kb":21132,"private_bytes_kb":13648,"thread_count":11,"handle_count":188,"create_time":"2026-07-03 13:34:06","is_64bit":true,"is_elevated":false},"children":[]},{"process":{"name":"chrome.exe","pid":2584,"ppid":15168,"session_id":1,"user_name":"kitsch","path":"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe","description":"Google Chrome","company":"Google LLC","file_version":"150.0.7871.46","cpu_percent":0,"working_set_kb":64096,"private_bytes_kb":33516,"thread_count":20,"handle_count":424,"create_time":"2026-07-03 13:34:06","is_64bit":true,"is_elevated":false},"children":[]},{"process":{"name":"chrome.exe","pid":4700,"ppid":15168,"session_id":1,"user_name":"kitsch","path":"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe","description":"Google Chrome","company":"Google LLC","file_version":"150.0.7871.46","cpu_percent":0,"working_set_kb":43712,"private_bytes_kb":20476,"thread_count":13,"handle_count":234,"create_time":"2026-07-06 10:12:06","is_64bit":true,"is_elevated":false},"children":[]},{"process":{"name":"chrome.exe","pid":5336,"ppid":15168,"session_id":1,"user_name":"kitsch","path":"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe","description":"Google Chrome","company":"Google LLC","file_version":"150.0.7871.46","cpu_percent":0,"working_set_kb":292996,"private_bytes_kb":455476,"thread_count":21,"handle_count":1605,"create_time":"2026-07-03 13:34:06","is_64bit":true,"is_elevated":false},"children":[]},{"process":{"name":"chrome.exe","pid":10504,"ppid":15168,"session_id":1,"user_name":"kitsch","path":"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe","description":"Google Chrome","company":"Google LLC","file_version":"150.0.7871.46","cpu_percent":0,"working_set_kb":39908,"private_bytes_kb":23044,"thread_count":11,"handle_count":472,"create_time":"2026-07-03 14:45:19","is_64bit":true,"is_elevated":false},"children":[]}]},{"process":{"name":"PatchAnalysis.exe","pid":34656,"ppid":7052,"session_id":1,"user_name":"kitsch","path":"E:\\Code\\python\\PatchAnalysis\\output\\PatchAnalysis\\PatchAnalysis.exe","file_version":"0.0.0.0","cpu_percent":0,"working_set_kb":165236,"private_bytes_kb":509504,"thread_count":14,"handle_count":609,"create_time":"2026-07-06 10:02:57","is_64bit":true,"is_elevated":true},"children":[]},{"process":{"name":"obs64.exe","pid":37252,"ppid":7052,"session_id":1,"user_name":"kitsch","path":"F:\\Program Files\\obs-studio\\bin\\64bit\\obs64.exe","description":"OBS Studio","company":"OBS","file_version":"32.0.2.0","cpu_percent":0.13,"working_set_kb":114612,"private_bytes_kb":270860,"thread_count":52,"handle_count":2079,"create_time":"2026-07-03 17:31:40","is_64bit":true,"is_elevated":false},"children":[]}]}];
+
+// ===== STATE =====
+let selectedPath = '4788';
+let queryFilter = '';
+let expandedSet = new Set(['0','776','4788','7052','1240']);
+
+// ===== HELPERS =====
+function esc(s) { return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function hli(text, q) {
+  if (!q) return esc(text);
+  const e = esc(text);
+  const re = new RegExp('('+q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','gi');
+  return e.replace(re, '<mark>$1</mark>');
+}
+
+function fmtWS(kb) {
+  if (!kb) return '0';
+  if (kb < 1024) return kb.toFixed(0);
+  if (kb < 1048576) return (kb/1024).toFixed(1)+'M';
+  return (kb/1048576).toFixed(2)+'G';
+}
+
+function sigStatus(p) {
+  const fi = p.file_info;
+  if (!fi || !fi.signature) return 'none';
+  const list = fi.signature.signatures;
+  if (!list || list.length === 0) return fi.publisher ? 'empty' : 'none';
+  return list.some(s => s.is_valid) ? 'verified' : 'invalid';
+}
+
+function sigIcon(status) {
+  if (status === 'verified') return '<span class="sig-ok">&#10003;</span>';
+  if (status === 'empty') return '<span class="sig-empty">&#9675;</span>';
+  return '<span class="sig-none">&ndash;</span>';
+}
+
+// ===== FLATTEN INDEX =====
+const flatMap = new Map();
+function buildIndex(node, parentPid) {
+  const pid = node.process.pid;
+  flatMap.set(String(pid), { node: node, parentPid: parentPid });
+  if (node.children) {
+    for (const c of node.children) buildIndex(c, pid);
+  }
+}
+for (const r of DATA) buildIndex(r, null);
+
+// ===== RENDER TREE =====
+function render() {
+  const q = queryFilter.trim().toLowerCase();
+  const container = document.getElementById('treeContainer');
+  container.innerHTML = '';
+
+  // Filter if query
+  function filter(nodes) {
+    const out = [];
+    for (const n of nodes) {
+      const p = n.process;
+      const match = !q ||
+        p.name.toLowerCase().includes(q) ||
+        String(p.pid).includes(q) ||
+        (p.path && p.path.toLowerCase().includes(q));
+      const fc = n.children ? filter(n.children) : [];
+      if (match || fc.length > 0) {
+        out.push({ ...n, children: fc, _match: match });
+      }
+    }
+    return out;
+  }
+  const roots = q ? filter(DATA) : DATA;
+
+  // Build last-child index for connector lines
+  function lastIdx(nodes, ancestors) {
+    const map = {};
+    for (let i = 0; i < nodes.length; i++) {
+      const pid = String(nodes[i].process.pid);
+      map[pid] = { isLast: i === nodes.length - 1, ancestors: ancestors.slice() };
+      if (nodes[i].children) {
+        const next = ancestors.slice();
+        next.push(i === nodes.length - 1);
+        Object.assign(map, lastIdx(nodes[i].children, next));
+      }
+    }
+    return map;
+  }
+  const lastMap = lastIdx(roots, []);
+
+  function renderNode(node, depth) {
+    const p = node.process;
+    const pid = String(p.pid);
+    const li = lastMap[pid] || { isLast: true, ancestors: [] };
+    const hasChildren = node.children && node.children.length > 0;
+    const isExpanded = expandedSet.has(pid);
+    const isSelected = selectedPath === pid;
+    const svc = p.services || [];
+    const sig = sigIcon(sigStatus(p));
+    const ws = fmtWS(p.working_set_kb);
+
+    let html = '<div class="tree-row' + (isSelected ? ' selected' : '') +
+      '" data-pid="' + pid + '" onclick="onSelect(\'' + pid + '\')" oncontextmenu="onRightClick(event,\'' + pid + '\')">';
+
+    // Name column
+    html += '<div class="cell-name" style="padding:0">';
+    for (let i = 0; i < depth; i++) {
+      html += '<span class="indent-unit' + (li.ancestors[i] ? ' last-ancestor' : '') + '"></span>';
+    }
+    html += '<span class="connector' + (li.isLast ? ' last' : '') + '"></span>';
+    html += '<span class="expander' + (isExpanded ? ' open' : '') + (hasChildren ? '' : ' no-children') +
+      '" onclick="event.stopPropagation();onToggle(\'' + pid + '\')">&#9654;</span>';
+    html += '<span class="proc-icon">&#128187;</span>';
+    html += '<span class="proc-name">' + hli(p.name, q) + '</span>';
+
+    if (svc.length > 0) {
+      html += '<span class="svc-badge" onclick="event.stopPropagation();onRightClick(event,\'' + pid + '\',\'services\')">' +
+        '<span class="svc-dot"></span>' + svc.length + '</span>';
+    }
+    html += '</div>';
+
+    html += '<span class="cell-pid">' + p.pid + '</span>';
+    html += '<span class="cell-cpu">' + (typeof p.cpu_percent==='number' ? p.cpu_percent.toFixed(2)+'%' : '&ndash;') + '</span>';
+    html += '<span class="cell-ws">' + ws + '</span>';
+    html += '<span class="cell-threads">' + p.thread_count + '</span>';
+    html += '<span class="cell-handles">' + p.handle_count + '</span>';
+    html += '<span class="cell-session">' + p.session_id + '</span>';
+    html += '<span class="cell-arch">' + (p.is_64bit ? '64' : '32') + '</span>';
+    html += '<span class="cell-sig">' + sig + '</span>';
+    html += '</div>';
+
+    container.insertAdjacentHTML('beforeend', html);
+
+    if (hasChildren && isExpanded) {
+      for (const c of node.children) renderNode(c, depth + 1);
+    }
+  }
+
+  for (const r of roots) renderNode(r, 0);
+
+  if (container.children.length === 0) {
+    container.innerHTML = '<div class="empty-state" style="padding:40px">没有匹配的进程</div>';
+  }
+}
+
+// ===== INTERACTIONS =====
+function onSelect(pid) {
+  selectedPath = pid;
+  render();
+  updateBottom(pid);
+}
+
+function onToggle(pid) {
+  if (expandedSet.has(pid)) expandedSet.delete(pid);
+  else expandedSet.add(pid);
+  render();
+}
+
+function onSearch(val) {
+  queryFilter = val;
+  render();
+}
+
+function onRightClick(event, pid, tab) {
+  event.preventDefault();
+  showDetailCard(event, pid, tab);
+}
+
+// ===== BOTTOM PANEL =====
+function updateBottom(pid) {
+  const entry = flatMap.get(pid);
+  const el = document.getElementById('bottomContent');
+  if (!entry) return;
+  const p = entry.node.process;
+  el.innerHTML = '<div class="info-grid">' +
+    '<div class="label">进程名</div><div class="value mono">' + esc(p.name) + '</div>' +
+    '<div class="label">PID / PPID</div><div class="value mono">' + p.pid + ' / ' + p.ppid + '</div>' +
+    '<div class="label">会话 ID</div><div class="value">' + p.session_id + '</div>' +
+    '<div class="label">用户名</div><div class="value">' + esc(p.user_name || '&ndash;') + '</div>' +
+    '<div class="label">CPU</div><div class="value mono">' + (typeof p.cpu_percent==='number' ? p.cpu_percent.toFixed(2)+'%' : '&ndash;') + '</div>' +
+    '<div class="label">工作集 (WS)</div><div class="value mono">' + fmtWS(p.working_set_kb) + '</div>' +
+    '<div class="label">Private Bytes</div><div class="value mono">' + fmtWS(p.private_bytes_kb) + '</div>' +
+    '<div class="label">线程 / 句柄</div><div class="value">' + p.thread_count + ' / ' + p.handle_count + '</div>' +
+    '<div class="label">创建时间</div><div class="value mono">' + (p.create_time || '&ndash;') + '</div>' +
+    '<div class="label">架构 / 提权</div><div class="value">' + (p.is_64bit ? '64位' : '32位') + ' <span class="elevated-badge ' + (p.is_elevated?'yes':'no') + '">' + (p.is_elevated?'提权':'非提权') + '</span></div>' +
+    '</div>';
+}
+
+// ===== DETAIL CARD =====
+function showDetailCard(event, pid, initialTab) {
+  const entry = flatMap.get(pid);
+  if (!entry) return;
+  const p = entry.node.process;
+  selectedPath = pid;
+  render();
+  updateBottom(pid);
+
+  const card = document.getElementById('detailCard');
+  const overlay = document.getElementById('detailOverlay');
+  const fi = p.file_info || {};
+  const sigs = (fi.signature && fi.signature.signatures) || [];
+  const svc = p.services || [];
+
+  let tabs = '';
+  let contents = '';
+
+  // File info tab
+  const fActive = (!initialTab || initialTab==='file') ? ' active' : '';
+  tabs += '<div class="tab-item' + fActive + '" onclick="switchDCTab(this,\'dc-file\')">文件信息</div>';
+
+  let fhtml = '';
+  if (fi.exists) {
+    fhtml = '<div class="dc-grid">' +
+      '<div class="dc-label">文件路径</div><div class="dc-value mono" style="word-break:break-all;white-space:normal">' + esc(fi.path || p.path || '') + '</div>' +
+      '<div class="dc-label">公司</div><div class="dc-value">' + esc(fi.company || '&ndash;') + '</div>' +
+      '<div class="dc-label">发布者</div><div class="dc-value">' + esc(fi.publisher || '&ndash;') + '</div>' +
+      '<div class="dc-label">版本</div><div class="dc-value mono">' + esc(fi.version || p.file_version || '&ndash;') + '</div>' +
+      '<div class="dc-label">描述</div><div class="dc-value">' + esc(fi.description || p.description || '&ndash;') + '</div>' +
+      '<div class="dc-label">SHA1</div><div class="dc-value mono" style="font-size:10px">' + esc(fi.sha1 || '&ndash;') + '</div>' +
+      '</div>';
+    if (sigs.length > 0) {
+      fhtml += '<div style="margin-top:8px"><strong style="color:var(--text-dim);font-size:11px">数字签名 (' + sigs.length + ')</strong></div><ul class="dc-sig-list">';
+      for (const s of sigs) {
+        const vc = s.is_valid ? 'var(--green)' : 'var(--red)';
+        fhtml += '<li class="dc-sig-item"><span style="color:' + vc + ';font-weight:700">' + (s.is_valid ? '&#10003;' : '&#10007;') + '</span> <strong>' + esc(s.signer) + '</strong> <span style="color:var(--text-dim)">(' + esc(s.signer_org) + ')</span> <span style="color:var(--text-dim);font-size:10px">' + esc(s.digest_algo) + '</span></li>';
+      }
+      fhtml += '</ul>';
+    } else if (fi.publisher) {
+      fhtml += '<div style="margin-top:8px;color:var(--yellow)">&#9888; 发布者：' + esc(fi.publisher) + '，无签名</div>';
+    } else {
+      fhtml += '<div style="margin-top:8px;color:var(--text-dim)">无签名信息</div>';
+    }
+    if (fi.file_times) {
+      const ft = fi.file_times;
+      fhtml += '<div class="dc-file-times">';
+      if (ft.create) fhtml += '<span><strong>创建</strong> ' + new Date(ft.create*1000).toLocaleString() + '</span>';
+      if (ft.modify) fhtml += '<span><strong>修改</strong> ' + new Date(ft.modify*1000).toLocaleString() + '</span>';
+      if (ft.access) fhtml += '<span><strong>访问</strong> ' + new Date(ft.access*1000).toLocaleString() + '</span>';
+      fhtml += '</div>';
+    }
+  } else {
+    fhtml = '<div style="color:var(--text-dim);padding:8px 0">该进程无关联文件信息（系统虚拟进程）</div>';
+  }
+  contents += '<div class="dc-tab-content' + fActive + '" data-section="dc-file">' + fhtml + '</div>';
+
+  // Services tab
+  const sActive = (initialTab==='services') ? ' active' : '';
+  tabs += '<div class="tab-item' + sActive + '" onclick="switchDCTab(this,\'dc-services\')">服务 (' + svc.length + ')</div>';
+  let shtml = '';
+  if (svc.length > 0) {
+    shtml = '<table class="dc-svc-table"><thead><tr><th style="width:140px">服务名</th><th>显示名称</th></tr></thead><tbody>';
+    for (const s of svc) shtml += '<tr><td class="dc-svc-name">' + esc(s.name) + '</td><td>' + esc(s.display_name) + '</td></tr>';
+    shtml += '</tbody></table>';
+  } else {
+    shtml = '<div style="color:var(--text-dim);padding:8px 0">该进程未托管服务</div>';
+  }
+  contents += '<div class="dc-tab-content' + sActive + '" data-section="dc-services">' + shtml + '</div>';
+
+  // Command line tab
+  const cActive = (initialTab==='command') ? ' active' : '';
+  tabs += '<div class="tab-item' + cActive + '" onclick="switchDCTab(this,\'dc-command\')">命令行</div>';
+  let chtml = '';
+  if (p.command_line) {
+    chtml = '<div class="dc-section-title">命令行</div><pre>' + esc(p.command_line) + '</pre>';
+    if (p.path) chtml += '<div class="dc-section-title" style="margin-top:10px">可执行路径</div><div class="dc-value mono" style="font-size:11px;word-break:break-all">' + esc(p.path) + '</div>';
+  } else {
+    chtml = '<div style="color:var(--text-dim);padding:8px 0">无可用的命令行信息</div>';
+  }
+  contents += '<div class="dc-tab-content' + cActive + '" data-section="dc-command">' + chtml + '</div>';
+
+  card.style.display = 'block';
+  overlay.style.display = 'block';
+
+  const x = Math.min(event.clientX, window.innerWidth - 540);
+  const y = Math.min(event.clientY, window.innerHeight - 400);
+  card.style.left = Math.max(10, x) + 'px';
+  card.style.top = Math.max(10, y) + 'px';
+
+  card.innerHTML =
+    '<div class="dc-header">' +
+      '<span style="font-size:13px;font-weight:700;color:var(--accent)">' + esc(p.name) + '</span>' +
+      '<span style="color:var(--text-muted);font-size:11px">PID ' + p.pid + '</span>' +
+      '<span class="dc-close" onclick="closeDetail()">&times;</span>' +
+    '</div>' +
+    '<div class="dc-tab-bar">' + tabs + '</div>' +
+    '<div class="dc-body">' + contents + '</div>';
+}
+
+function switchDCTab(el, section) {
+  const card = document.getElementById('detailCard');
+  card.querySelectorAll('.dc-tab-bar .tab-item').forEach(t => t.classList.remove('active'));
+  card.querySelectorAll('.dc-tab-content').forEach(c => c.classList.remove('active'));
+  if (el) el.classList.add('active');
+  const target = card.querySelector('.dc-tab-content[data-section="' + section + '"]');
+  if (target) target.classList.add('active');
+}
+
+function closeDetail() {
+  document.getElementById('detailCard').style.display = 'none';
+  document.getElementById('detailOverlay').style.display = 'none';
+}
+
+// ===== DIVIDER DRAG =====
+(function() {
+  const dv = document.getElementById('divider');
+  let dragging = false;
+  dv.addEventListener('mousedown', function(e) { dragging = true; e.preventDefault(); });
+  document.addEventListener('mousemove', function(e) {
+    if (!dragging) return;
+    var app = document.querySelector('.app');
+    var rect = app.getBoundingClientRect();
+    var h = Math.min(rect.height * 0.4, Math.max(80, rect.bottom - e.clientY));
+    document.getElementById('bottomPanel').style.height = h + 'px';
+  });
+  document.addEventListener('mouseup', function() { dragging = false; });
+})();
+
+// ===== KEYBOARD =====
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') closeDetail();
+});
+
+// ===== INIT =====
+render();
+updateBottom('4788');
+</script>
+</body>
+</html>

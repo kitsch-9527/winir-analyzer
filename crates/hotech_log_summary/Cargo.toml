@@ -1,0 +1,11 @@
+[package]
+name = "hotech_log_summary"
+version = "0.1.0"
+edition = "2021"
+description = "Log/evtx/sqlite forensics summary (shared by Tauri GUI and Flutter)"
+
+[dependencies]
+hotech_evtx = { path = "../hotech_evtx" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }

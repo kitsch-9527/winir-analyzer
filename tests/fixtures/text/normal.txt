@@ -1,0 +1,5 @@
+第一行：普通 ASCII 与中文混排 mixed content
+第二行：日志样式 [INFO] service started
+[ERROR] 2026-01-01T00:00:00Z 连接超时 connection timeout
+第四行
+fifth line, trailing

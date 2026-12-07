@@ -1,0 +1,21 @@
+{
+  "id": "csv-table",
+  "name": "CSV 表格",
+  "description": "结构化 CSV 表格查看/筛选/排序",
+  "version": "1.0.0",
+  "icon": "Table2",
+
+  "render": "csv-table",
+  "module": "csv",
+  "extensions": ["csv"],
+  "memberDirect": true,
+
+  "backend": {
+    "type": "operator"
+  },
+
+  "frontend": {
+    "type": "bundle",
+    "entry": "frontend/index.tsx"
+  }
+}

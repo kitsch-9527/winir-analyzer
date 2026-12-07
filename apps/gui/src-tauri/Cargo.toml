@@ -1,0 +1,61 @@
+[package]
+name = "winir-analyzer"
+version = "0.1.4"
+description = "Offline evidence viewer for winir-toolbox"
+edition = "2021"
+default-run = "winir-analyzer"
+
+[lib]
+name = "hotech_analyzer_ui_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "hotech_summarize_logs"
+path = "src/bin/summarize_logs_cli.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# R47c：全局分配器（上游 evet A/B 实测 wall −20%/CPU −20.6%，见 evet perf-run/cold-bench.md）
+mimalloc = "0.1"
+hotech_evtx = { path = "../../../crates/hotech_evtx" }
+hotech_log_summary = { path = "../../../crates/hotech_log_summary" }
+# 固定解析器版本，确保开发环境与 CI 使用相同的事件渲染逻辑。
+evtx-tools-core = { git = "https://github.com/kitsch-9527/evtx-tools", rev = "c739864b5831f7189f98643c9ba0a192a6843eb5" }
+hotech-operator-sdk = { path = "../../../crates/hotech-operator-sdk" }
+uuid = { version = "1", features = ["v4"] }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2.7"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zip = "2.2"
+tauri-plugin-fs = "2"
+data-encoding = "2.9.0"
+ring = "0.17.14"
+thiserror = "1.0"
+rusqlite = { version = "0.37", features = ["bundled"] }
+csv = "1.3"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+ts-rs = { version = "12", features = ["serde-compat"] }
+regashii = "0.4.0"
+memmap2 = "0.9"
+encoding_rs = "0.8"
+chardetng = "0.1"
+memchr = "2"
+regex = "1"
+grep = "0.3"
+serde_yaml = "0.9"
+
+[target.'cfg(windows)'.dependencies.windows-sys]
+version = "0.59"
+features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    # is_elevated：OpenProcessToken / GetCurrentProcess（见 src/lib.rs）。
+    # 不是新依赖，只是给已有依赖多开一个模块。
+    "Win32_System_Threading",
+    "Win32_System_Registry",
+]

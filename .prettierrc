@@ -1,0 +1,3 @@
+{
+   // plugins: ["@huggingface/prettier-plugin-vertical-align"]
+}

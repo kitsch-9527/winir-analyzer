@@ -1,0 +1,42 @@
+{
+  "schema_version": 2,
+  "config_name": "process-evidence-fixture",
+  "time": "2026-10-12T18:00:00+08:00",
+  "total_seconds": 4.5,
+  "target": {
+    "os": "windows",
+    "hostname": "LAB-PC"
+  },
+  "summary": {
+    "total": 2,
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0
+  },
+  "variables": {},
+  "sources": [
+    {
+      "path": "processes.csv",
+      "module": "process-list",
+      "label": "进程列表",
+      "render": "csv-table",
+      "group": "Processes",
+      "badge": 0,
+      "duration": 1.25
+    },
+    {
+      "path": "proc",
+      "module": "process-list",
+      "label": "进程证据（主从联动）",
+      "render": "process-view",
+      "group": "Processes",
+      "badge": 0,
+      "duration": 3.25,
+      "files": [
+        { "path": "proc/processes.csv", "size": 4096, "render": "csv-table" },
+        { "path": "proc/proc_detail/4248.json", "size": 2048, "render": "json-table" },
+        { "path": "proc/proc_detail/900.json", "size": 1024, "render": "json-table" }
+      ]
+    }
+  ]
+}

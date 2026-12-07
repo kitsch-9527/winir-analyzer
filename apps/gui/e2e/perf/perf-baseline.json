@@ -1,0 +1,5 @@
+{
+  "initialRenderMs": 2000,
+  "scrollFps": 30,
+  "searchFilterMs": 500
+}

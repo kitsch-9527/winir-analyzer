@@ -1,0 +1,19 @@
+{
+  "name": "winir-analyzer",
+  "version": "0.1.4",
+  "scripts": {
+    "check:ddd": "cd apps/gui && bun run check:ddd"
+  },
+  "devDependencies": {
+    "@huggingface/prettier-plugin-vertical-align": "^0.2.3",
+    "@types/papaparse": "^5.5.2",
+    "prettier": "^3.7.4"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "dependencies": {
+    "papaparse": "^5.5.4"
+  }
+}

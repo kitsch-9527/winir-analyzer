@@ -1,0 +1,96 @@
+# 与 `default_config.toml` 相同结构（root + [[map]] + [process_filter]）。
+# Tauri `get_app_config`：优先当前工作目录的 `config.toml`，否则尝试本文件。
+# Flutter `loadAppConfig`：在若干候选路径中会尝试本仓库路径 `apps/gui/src-tauri/config/config.toml`。
+# 可按团队采集包目录习惯修改；勿使用旧版 `[[esendpoint]]` 等非 Map 结构。
+
+root = "$APPDATA"
+
+# 厂商名用于进程列表「常用筛选」，见 default_config.toml。
+[process_filter]
+center_corp = [
+  "北京火绒网络科技有限公司",
+  "Beijing Huorong Network Technology Co., Ltd.",
+]
+client_corp = [
+  "北京火绒网络科技有限公司 Beijing Huorong Network Technology Co., Ltd.",
+  "北京火绒网络科技有限公司",
+  "Beijing Huorong Network Technology Co., Ltd.",
+]
+
+[[map]]
+name = "esendpoint20"
+kind = "folder"
+path = "/esendpoint"
+
+[[map]]
+name = "esendpoint60"
+kind = "folder"
+path = "/sysdiag"
+
+[[map]]
+name = "escenter"
+kind = "folder"
+path = "/escenter"
+
+[[map]]
+name = "eventlog"
+kind = "folder"
+path = "/event"
+
+[[map]]
+name = "sysinfos"
+kind = "folder"
+path = "/system"
+
+[[map]]
+name = "log"
+kind = "folder"
+path = "/workLogs"
+
+[[map]]
+name = "center_logs"
+kind = "folder"
+parent = "$escenter"
+path = "logs"
+
+[[map]]
+name = "system"
+kind = "folder"
+path = "/system"
+
+[[map]]
+name = "drivers"
+kind = "file"
+parent = "$system"
+path = "drvlist.csv"
+
+# 与部分配置中的键名 `driver` 对齐，解析结果与 `drivers` 相同
+[[map]]
+name = "driver"
+kind = "file"
+parent = "$system"
+path = "drvlist.csv"
+
+[[map]]
+name = "network"
+kind = "file"
+parent = "$system"
+path = "netports.csv"
+
+[[map]]
+name = "netports"
+kind = "file"
+parent = "$system"
+path = "netports.csv"
+
+[[map]]
+name = "process"
+kind = "file"
+parent = "$system"
+path = "procList.csv"
+
+[[map]]
+name = "sysinfo"
+kind = "file"
+parent = "$system"
+path = "sysinfo.log"

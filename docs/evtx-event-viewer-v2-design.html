@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EVTX 事件查看器 v2 设计文档 — 筛选与详情面板改造</title>
+<style>
+  :root {
+    --ink: #1f2328; --ink-2: #57606a; --ink-3: #8b949e;
+    --accent: #0969da; --accent-soft: #ddf4ff;
+    --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e;
+    --line: #d8dee4; --line-soft: #eaeef2;
+    --bg: #ffffff; --bg-soft: #f6f8fa; --bg-code: #f6f8fa;
+    --chip-red-bg: #ffebe9; --chip-red-fg: #cf222e;
+    --chip-blue-bg: #ddf4ff; --chip-blue-fg: #0969da;
+    --chip-amber-bg: #fff8c5; --chip-amber-fg: #9a6700;
+    --chip-gray-bg: #eff2f5; --chip-gray-fg: #57606a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    color: var(--ink); background: var(--bg);
+    max-width: 980px; margin: 0 auto; padding: 32px 40px 96px;
+    line-height: 1.65; font-size: 15px;
+  }
+  h1 { font-size: 26px; margin: 8px 0 4px; letter-spacing: -0.02em; }
+  h2 { font-size: 20px; margin: 44px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h2 .sec-no { color: var(--ink-3); font-weight: 600; margin-right: 8px; font-variant-numeric: tabular-nums; }
+  h3 { font-size: 16px; margin: 26px 0 8px; }
+  h4 { font-size: 14px; margin: 18px 0 6px; color: var(--ink-2); }
+  p { margin: 8px 0; }
+  ul, ol { margin: 6px 0; padding-left: 26px; }
+  li { margin: 3px 0; }
+  code {
+    font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.5px;
+    background: var(--bg-code); border: 1px solid var(--line-soft);
+    border-radius: 4px; padding: 1px 5px; white-space: nowrap;
+  }
+  pre {
+    background: var(--bg-code); border: 1px solid var(--line-soft); border-radius: 8px;
+    padding: 12px 14px; overflow-x: auto; font-size: 12.5px; line-height: 1.55;
+  }
+  pre code { background: none; border: none; padding: 0; white-space: pre; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 16px; font-size: 13.5px; }
+  th, td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--bg-soft); font-weight: 600; white-space: nowrap; }
+  td code { white-space: nowrap; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .meta { color: var(--ink-3); font-size: 13px; margin-bottom: 4px; }
+  .meta b { color: var(--ink-2); font-weight: 600; }
+  .lede { font-size: 15.5px; color: var(--ink-2); border-left: 3px solid var(--accent); padding-left: 14px; margin: 18px 0; }
+
+  .box { border-radius: 8px; padding: 12px 16px; margin: 14px 0; font-size: 14px; border: 1px solid; }
+  .box .box-title { font-weight: 700; display: block; margin-bottom: 4px; }
+  .box-decision { background: var(--accent-soft); border-color: #b6e3ff; }
+  .box-decision .box-title { color: var(--accent); }
+  .box-warn { background: #fff8c5; border-color: #d4a72c66; }
+  .box-warn .box-title { color: var(--warn); }
+  .box-danger { background: var(--chip-red-bg); border-color: #ff818266; }
+  .box-danger .box-title { color: var(--bad); }
+  .box-ok { background: #dafbe1; border-color: #4ac26b66; }
+  .box-ok .box-title { color: var(--ok); }
+
+  .toc { columns: 2; column-gap: 40px; font-size: 14px; padding: 12px 18px; background: var(--bg-soft); border-radius: 8px; margin: 20px 0; }
+  .toc a { display: block; padding: 2px 0; break-inside: avoid; }
+
+  .pill { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 12px; font-weight: 600; vertical-align: 1px; }
+  .pill-red { background: var(--chip-red-bg); color: var(--chip-red-fg); }
+  .pill-blue { background: var(--chip-blue-bg); color: var(--chip-blue-fg); }
+  .pill-amber { background: var(--chip-amber-bg); color: var(--chip-amber-fg); }
+  .pill-green { background: #dafbe1; color: var(--ok); }
+  .pill-gray { background: var(--chip-gray-bg); color: var(--chip-gray-fg); }
+
+  /* ── mockup: 通用窗口外观 ── */
+  .mock { background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 1px 4px rgba(31,35,40,.08); overflow: hidden; margin: 14px 0; font-size: 12px; }
+  .mock-titlebar { display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: var(--bg-soft); border-bottom: 1px solid var(--line); font-weight: 600; font-size: 12.5px; }
+  .mock-titlebar .spacer { flex: 1; }
+  .mock-toolbar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line-soft); background: #fbfcfd; flex-wrap: wrap; }
+  .m-btn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 6px; padding: 2px 9px; background: #fff; white-space: nowrap; }
+  .m-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .m-btn.ghost { border-color: transparent; }
+  .m-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .m-seg span { padding: 2px 9px; }
+  .m-seg span.on { background: var(--accent); color: #fff; }
+  .m-input { border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; color: var(--ink-3); background: #fff; min-width: 150px; }
+  .m-count { color: var(--ink-3); margin-left: auto; white-space: nowrap; }
+  .m-grid { display: grid; grid-template-columns: 46px 70px 128px 1fr 62px 90px; border-bottom: 1px solid var(--line-soft); }
+  .m-grid > div { padding: 4px 8px; border-right: 1px solid var(--line-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-grid > div:last-child { border-right: none; }
+  .m-grid.head > div { background: var(--bg-soft); font-weight: 600; color: var(--ink-2); }
+  .m-grid.sel > div { background: #e7f0fe; }
+  .dot { display: inline-flex; width: 15px; height: 15px; border-radius: 50%; color: #fff; align-items: center; justify-content: center; font-size: 8.5px; font-weight: 700; }
+  .dot.crit { background: #d93025; } .dot.err { background: #ea4335; } .dot.warn { background: #f9ab00; } .dot.info { background: #4285f4; } .dot.verbose { background: #9aa0a6; }
+  .lvl-err { color: #cf222e; } .lvl-warn { color: #9a6700; }
+
+  .mock-chips { display: flex; align-items: center; gap: 6px; padding: 4px 12px; border-bottom: 1px solid var(--line-soft); background: #fdfdfe; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 1px 9px; font-size: 11.5px; }
+  .chip .x { opacity: .55; font-weight: 700; }
+  .chip.red { background: var(--chip-red-bg); color: var(--chip-red-fg); }
+  .chip.blue { background: var(--chip-blue-bg); color: var(--chip-blue-fg); }
+  .chip.amber { background: var(--chip-amber-bg); color: var(--chip-amber-fg); }
+  .chip.gray { background: var(--chip-gray-bg); color: var(--chip-gray-fg); }
+  .chip.clear { border: 1px dashed var(--line); color: var(--ink-3); }
+
+  .m-detail { border-top: 2px solid var(--accent); position: relative; }
+  .drag-handle { position: absolute; top: -7px; left: 0; right: 0; height: 7px; display: flex; align-items: center; justify-content: center; }
+  .drag-handle i { display: block; width: 42px; height: 3.5px; border-radius: 3px; background: var(--line); }
+  .drag-handle:hover i { background: var(--accent); }
+  .m-tabs { display: flex; align-items: center; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line-soft); background: #fbfcfd; }
+  .m-tab { padding: 4px 12px; border-bottom: 2px solid transparent; color: var(--ink-2); }
+  .m-tab.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  .m-tab-sub { margin-left: 10px; display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: 11px; }
+  .m-tab-sub span { padding: 1px 8px; }
+  .m-tab-sub span.on { background: var(--bg-soft); font-weight: 600; }
+  .m-detail-body { padding: 10px 14px; }
+  .m-kv { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; font-size: 12px; }
+  .m-kv .k { color: var(--ink-3); text-align: right; white-space: nowrap; }
+  .m-kv .v { color: var(--ink); }
+  .m-msg { border: 1px solid var(--line-soft); background: var(--bg-soft); border-radius: 6px; padding: 8px 12px; margin: 8px 0; font-size: 12.5px; }
+  .m-table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 6px 0; }
+  .m-table th, .m-table td { border: 1px solid var(--line-soft); padding: 3px 9px; text-align: left; }
+  .m-table th { background: var(--bg-soft); color: var(--ink-2); font-weight: 600; width: 180px; }
+  .copy-hint { color: var(--ink-3); font-size: 10.5px; }
+
+  /* ── mockup: 筛选对话框 ── */
+  .dlg-wrap { padding: 26px 0 10px; display: flex; justify-content: center; background: repeating-linear-gradient(45deg, #f6f8fa, #f6f8fa 8px, #f0f3f6 8px, #f0f3f6 16px); margin: 14px 0; border-radius: 10px; border: 1px solid var(--line-soft); }
+  .dlg { background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 34px rgba(31,35,40,.18); width: 460px; font-size: 12.5px; }
+  .dlg-head { display: flex; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); font-weight: 600; }
+  .dlg-head .x { margin-left: auto; color: var(--ink-3); }
+  .dlg-tabs { display: flex; padding: 6px 14px 0; gap: 2px; }
+  .dlg-tab { padding: 3px 12px; border: 1px solid var(--line); border-bottom: none; border-radius: 6px 6px 0 0; background: var(--bg-soft); color: var(--ink-3); }
+  .dlg-tab.on { background: #fff; color: var(--ink); font-weight: 600; position: relative; top: 1px; }
+  .dlg-body { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .dlg-row { display: flex; align-items: center; gap: 8px; }
+  .dlg-row label.lbl { width: 76px; color: var(--ink-2); text-align: justify; text-align-last: justify; flex-shrink: 0; }
+  .m-select { border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; flex: 1; color: var(--ink); display: flex; justify-content: space-between; }
+  .m-select i { color: var(--ink-3); font-style: normal; }
+  .m-check { display: inline-flex; align-items: center; gap: 4px; }
+  .cb { display: inline-flex; width: 12px; height: 12px; border: 1px solid var(--line); border-radius: 3px; background: #fff; }
+  .cb.on { background: var(--accent); border-color: var(--accent); position: relative; }
+  .cb.on::after { content: "✓"; color: #fff; font-size: 9px; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .radio { display: inline-flex; width: 12px; height: 12px; border: 1px solid var(--line); border-radius: 50%; }
+  .radio.on { border: 4px solid var(--accent); }
+  .dlg-note { color: var(--ink-3); font-size: 11.5px; line-height: 1.5; }
+  .dlg-foot { display: flex; align-items: center; padding: 10px 16px 14px; gap: 8px; }
+  .dlg-foot .spacer { flex: 1; }
+  .err-inline { color: var(--bad); font-size: 11.5px; }
+
+  /* ── XML 高亮示例 ── */
+  .xml-view { background: #0d1117; color: #c9d1d9; border-radius: 8px; overflow: hidden; font-size: 12px; margin: 10px 0; }
+  .xml-bar { display: flex; align-items: center; padding: 5px 12px; background: #161b22; color: var(--ink-3); font-size: 11.5px; gap: 10px; }
+  .xml-bar .btn { margin-left: auto; border: 1px solid #30363d; border-radius: 5px; padding: 1px 9px; color: #c9d1d9; }
+  .xml-body { display: grid; grid-template-columns: auto 1fr; padding: 8px 0; font-family: Consolas, monospace; line-height: 1.6; }
+  .xml-ln { text-align: right; padding: 0 10px; color: #484f58; user-select: none; border-right: 1px solid #21262d; }
+  .xml-code { padding: 0 14px; white-space: pre; }
+  .tg { color: #7ee787; } .at { color: #79c0ff; } .st { color: #a5d6ff; } .tx { color: #c9d1d9; } .cm { color: #8b949e; font-style: italic; }
+
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 860px) { .two-col { grid-template-columns: 1fr; } }
+  .cap { color: var(--ink-3); font-size: 12.5px; margin: 2px 2px 14px; }
+  .cap b { color: var(--ink-2); }
+
+  .phase { border-left: 3px solid var(--accent); padding: 2px 0 2px 16px; margin: 16px 0; }
+  .phase h3 { margin-top: 4px; }
+
+  ul.checklist { list-style: none; padding-left: 4px; }
+  ul.checklist li::before { content: "☐ "; color: var(--ink-3); }
+  .file-ref { font-family: Consolas, monospace; font-size: 12px; color: var(--ink-2); background: var(--bg-code); border-radius: 4px; padding: 1px 5px; }
+</style>
+</head>
+<body>
+
+<div class="meta"><b>文档</b>: docs/evtx-event-viewer-v2-design.html · <b>日期</b>: 2026-10-04 · <b>分支</b>: refactor/evtx-tools-migration · <b>状态</b>: <span class="pill pill-blue">方向已拍板 · 待实施</span> · <b>样式稿</b>: <a href="evtx-event-viewer-v2-mockup.html">docs/evtx-event-viewer-v2-mockup.html</a>（高保真可交互）</div>
+<h1>EVTX 事件查看器 v2 — 筛选与详情面板改造设计</h1>
+
+<p class="lede">解决两个核心痛点：① 底部详情面板高度写死 200px、原始 JSON/XML 与字段展示格式差；② 列表筛选参数不足——参照 Windows 事件查看器「筛选当前日志」补齐事件 ID 包括/排除、来源、任务类别、关键字、用户、计算机等参数。四个方向性决策已与使用者确认（模态对话框 / 仿 Win 两页签 / XML 高亮+行号+复制 / Win 风格 ID 单框）。</p>
+
+<div class="toc">
+  <a href="#s1">1 · 现状与问题清单</a>
+  <a href="#s2">2 · 已确认决策与衍生决策</a>
+  <a href="#s3">3 · 目标布局总览</a>
+  <a href="#s4">4 · 筛选对话框规格</a>
+  <a href="#s5">5 · 工具栏与筛选 chips</a>
+  <a href="#s6">6 · 详情面板规格</a>
+  <a href="#s7">7 · XML / JSON 原始视图渲染</a>
+  <a href="#s8">8 · 后端变更（API 与 SQL）</a>
+  <a href="#s9">9 · 顺带修复的缺陷</a>
+  <a href="#s10">10 · 边界情况与性能</a>
+  <a href="#s11">11 · 非目标</a>
+  <a href="#s12">12 · 实施分期</a>
+  <a href="#s13">13 · 验收清单</a>
+</div>
+
+<!-- ================================================================ -->
+<h2 id="s1"><span class="sec-no">01</span>现状与问题清单</h2>
+
+<table>
+  <tr><th style="width:52px">编号</th><th>问题</th><th style="width:340px">定位</th></tr>
+  <tr>
+    <td><span class="pill pill-red">P1</span></td>
+    <td><b>详情面板高度写死 200px</b>，不可拖拽、不可收起；事件列表被压扁，长描述被截断。空态面板同样固定 <code>h-48</code>。</td>
+    <td><span class="file-ref">EventDetailPanel.tsx:98</span> <code>style={{ height: 200 }}</code></td>
+  </tr>
+  <tr>
+    <td><span class="pill pill-red">P2</span></td>
+    <td><b>格式化显示质量差</b>：原始 XML/JSON 仅 <code>whitespace-pre-wrap</code> 纯文本（无高亮/行号/复制）；EventData 在字段页里是一整块 JSON 文本而非键值表；「描述」在字段页与描述页重复出现。</td>
+    <td><span class="file-ref">EventDetailPanel.tsx:214-237</span></td>
+  </tr>
+  <tr>
+    <td><span class="pill pill-red">P3</span></td>
+    <td><b>筛选参数缺口</b>：后端 <code>EventsFilters</code> 只有 <code>search_text / search_mode / levels / time_start / time_end</code>。Windows 筛选器中的事件 ID 包括/排除范围、按日志/按源、任务类别、关键字、用户、计算机均无对应字段（这些列在 events 表中全部存在）。</td>
+    <td><span class="file-ref">evtx_analysis.rs:677-692</span>、<span class="file-ref">build_where_clause:774</span></td>
+  </tr>
+  <tr>
+    <td><span class="pill pill-amber">P4</span></td>
+    <td><b>「信息」级别筛选失效（bug）</b>：侧栏把「信息」编码为 level <code>0</code>，而 Windows 事件级别中信息是 <code>4</code>（0 = LogAlways）。勾选「信息」后 <code>level IN (0)</code> 恒为空。</td>
+    <td><span class="file-ref">FilterSidebar.tsx:22</span> <code>value: 0</code></td>
+  </tr>
+  <tr>
+    <td><span class="pill pill-amber">P5</span></td>
+    <td><b>假功能提示</b>：侧栏宣传 <code>provider:Kernel-Power</code>、<code>eventid:4625</code> 语法，但后端不解析 <code>field:value</code>，整个字符串被当普通关键字 LIKE，永远搜不到。</td>
+    <td><span class="file-ref">FilterSidebar.tsx:239-244</span></td>
+  </tr>
+  <tr>
+    <td><span class="pill pill-gray">P6</span></td>
+    <td>自定义时间范围是两个<b>自由文本输入框</b>（要求手输 <code>2026-01-02 15:04:05</code>），易错且与 SQLite 时间串格式强耦合。</td>
+    <td><span class="file-ref">FilterSidebar.tsx:295-319</span></td>
+  </tr>
+</table>
+
+<div class="box box-warn"><span class="box-title">实拍补充（2026-10-04 运行截图佐证）</span>
+① 详情面板实际仅约 190px 高：「事件详情」组只露出 4 行，其余全部依赖面板内小窗口滚动；② 描述长文本一行到底被截断（如 <code>许可能证激活… hr=0x8007007B … Ruled=…;AppId=…;Skuld=…</code>），且无复制按钮——这类消息恰是排查时最想复制的内容；③ <b>搜索双入口</b>：VirtualTable 内置「搜索所有列...」输入框（<span class="file-ref">VirtualTable/index.tsx:268</span>）与侧栏搜索框并存，最终都写同一个 <code>search_text</code>；④ 表格 6 列合计仅约 645px，不随容器伸展，右侧大片空白；⑤「异常提示 Level 2 · 错误」与下方级别行信息重复。</div>
+
+<!-- ================================================================ -->
+<h2 id="s2"><span class="sec-no">02</span>已确认决策与衍生决策</h2>
+
+<table>
+  <tr><th style="width:60px">编号</th><th>决策点</th><th>结论</th></tr>
+  <tr><td>D1</td><td>筛选入口形态</td><td><b>模态对话框为主</b>：工具栏「筛选」按钮弹出仿 Windows「筛选当前日志」对话框；筛选生效后工具栏下方显示可删除的筛选 chips；右侧筛选栏整体移除，快速预设并入工具栏「⚡ 预设」下拉。</td></tr>
+  <tr><td>D2</td><td>详情面板信息架构</td><td><b>仿 Win 两页签</b>：「常规」（级别徽标 + 头部属性 + 描述正文 + EventData 键值表）/「详细信息」（内部切换 友好视图 | XML 视图）。消除描述重复。</td></tr>
+  <tr><td>D3</td><td>XML/JSON 原始视图</td><td><b>语法高亮 + 行号 + 一键复制</b>，静态渲染不做树形折叠。</td></tr>
+  <tr><td>D4</td><td>事件 ID 输入语法</td><td><b>Win 风格单框</b>：<code>1,3,5-99,-76</code>，逗号分隔、范围用 <code>-</code>、负号前缀 = 排除。</td></tr>
+  <tr><td>D5（衍生）</td><td>「按日志 / 按源」单选</td><td><b>简化为两个并排下拉</b>（事件日志、事件来源，均可留空 = 不过滤）。理由：Windows 的单选用于控制跨日志↔来源从属联动，本工具单文件分析场景该联动无意义；保留外观但去掉联动是假交互，不做。</td></tr>
+  <tr><td>D6（衍生）</td><td>搜索框定位</td><td>工具栏搜索框保持<b>纯全文检索</b>（provider / event_id / level_name / task_category / message 五列 LIKE，AND|OR 可切），移除 P5 假提示；结构化字段筛选一律走对话框。不做 <code>field:value</code> 解析（列入非目标）。</td></tr>
+</table>
+
+<!-- ================================================================ -->
+<h2 id="s3"><span class="sec-no">03</span>目标布局总览</h2>
+
+<div class="mock">
+  <div class="mock-titlebar">📋 事件查看器 <span class="pill pill-blue">security.evtx</span><span class="spacer"></span><span class="m-btn ghost">🔄 重新分析</span></div>
+  <div class="mock-toolbar">
+    <span class="m-seg"><span class="on">☰ 事件列表</span><span>📊 统计</span></span>
+    <span class="m-input">🔍 全文搜索（provider/ID/类别/描述…）</span>
+    <span class="m-seg"><span class="on">OR</span><span>AND</span></span>
+    <span class="m-btn">MUX 筛选 <b style="color:var(--accent)">·2</b></span>
+    <span class="m-btn">⚡ 预设 ▾</span>
+    <span class="m-count">筛选结果 1,204 / 共 163,844 条</span>
+  </div>
+  <div class="mock-chips">
+    <span style="color:var(--ink-3)">已启用筛选：</span>
+    <span class="chip red">级别: 错误+警告 <span class="x">✕</span></span>
+    <span class="chip blue">事件 ID: 1,3,5-99,-76 <span class="x">✕</span></span>
+    <span class="chip amber">时间: 过去 24 小时 <span class="x">✕</span></span>
+    <span class="chip gray">来源: Kernel-Power <span class="x">✕</span></span>
+    <span class="chip clear">清除全部</span>
+  </div>
+  <div class="m-grid head"><div></div><div>级别</div><div>时间</div><div>Provider</div><div>EventID</div><div>类别</div></div>
+  <div class="m-grid"><div><span class="dot err">✕</span></div><div class="lvl-err">错误</div><div>2026-01-02 15:04:05</div><div>Microsoft-Windows-Kernel-Power</div><div>41</div><div>(63)</div></div>
+  <div class="m-grid sel"><div><span class="dot warn">⚠</span></div><div class="lvl-warn">警告</div><div>2026-01-02 15:03:11</div><div>DNS-Client-Events</div><div>1014</div><div>网络</div></div>
+  <div class="m-grid"><div><span class="dot info">i</span></div><div style="color:var(--accent)">信息</div><div>2026-01-02 15:01:58</div><div>Microsoft-Windows-Security-Auditing</div><div>4688</div><div>进程创建</div></div>
+  <div class="m-detail">
+    <div class="drag-handle" title="拖拽调高 · 双击复位"><i></i></div>
+    <div class="m-tabs">
+      <span class="m-tab on">◧ 常规</span>
+      <span class="m-tab">⚙ 详细信息</span>
+      <span class="spacer" style="flex:1"></span>
+      <span style="color:var(--ink-3);font-size:11px">Record ID 163,844 · Security</span>
+      <span class="m-btn ghost">▴ 收起</span>
+    </div>
+    <div class="m-detail-body" style="min-height:150px">
+      <div class="m-kv">
+        <span class="k">来源</span><span class="v">Microsoft-Windows-Kernel-Power &nbsp;·&nbsp; 事件 ID: <b>41</b> &nbsp;·&nbsp; 级别: <span class="lvl-err">错误</span></span>
+        <span class="k">时间</span><span class="v">2026-01-02 15:04:05.123456 &nbsp;·&nbsp; 计算机: DESKTOP-ABC123 &nbsp;·&nbsp; 用户: SYSTEM</span>
+      </div>
+      <div class="m-msg">系统已在未先正常关机的情况下重新启动…（描述正文，完整多行显示）</div>
+      <div style="display:flex;align-items:center;gap:8px"><b style="font-size:11.5px;color:var(--ink-2)">EventData</b><span class="copy-hint">点击值即可复制</span></div>
+      <table class="m-table"><tr><th>BugcheckCode</th><td>0</td></tr><tr><th>BugcheckParameter1</th><td>0x0</td></tr><tr><th>PowerButtonTimestamp</th><td>0</td></tr></table>
+    </div>
+  </div>
+</div>
+<p class="cap"><b>变化要点</b>：右侧 280px 筛选栏移除 → 表格获得全宽；筛选条件收敛到对话框 + chips；详情面板上缘出现拖拽分隔条。</p>
+
+<!-- ================================================================ -->
+<h2 id="s4"><span class="sec-no">04</span>筛选对话框规格</h2>
+
+<div class="dlg-wrap">
+  <div class="dlg">
+    <div class="dlg-head">筛选当前日志 <span style="color:var(--ink-3);font-weight:400;font-size:11.5px">— security.evtx</span><span class="x">✕</span></div>
+    <div class="dlg-tabs"><span class="dlg-tab on">筛选器</span><span class="dlg-tab">XML（v2 不启用）</span></div>
+    <div class="dlg-body">
+      <div class="dlg-row">
+        <label class="lbl">记录时间:</label>
+        <span class="m-select" style="max-width:180px"><span>任何时间</span><i>▾</i></span>
+      </div>
+      <div class="dlg-row" style="align-items:flex-start">
+        <label class="lbl">事件级别:</label>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px 10px;flex:1">
+          <span class="m-check"><span class="cb"></span><span class="dot crit">‼</span>关键</span>
+          <span class="m-check"><span class="cb"></span><span class="dot warn">⚠</span>警告</span>
+          <span class="m-check"><span class="cb"></span><span class="dot verbose">·</span>详细</span>
+          <span class="m-check"><span class="cb on"></span><span class="dot err">✕</span>错误</span>
+          <span class="m-check"><span class="cb on"></span><span class="dot info">i</span>信息</span>
+        </div>
+      </div>
+      <div class="dlg-row">
+        <label class="lbl">事件日志:</label>
+        <span class="m-select"><span>&lt;所有日志&gt;</span><i>▾</i></span>
+      </div>
+      <div class="dlg-row">
+        <label class="lbl">事件来源:</label>
+        <span class="m-select"><span>&lt;所有来源&gt;</span><i>▾</i></span>
+      </div>
+      <div class="dlg-row" style="align-items:flex-start">
+        <label class="lbl">事件 ID:</label>
+        <div style="flex:1">
+          <span class="m-input" style="width:100%;color:var(--ink)">1,3,5-99,-76</span>
+          <div class="dlg-note">输入 ID 号和/或 ID 范围，使用逗号分隔。要排除条件，请先键入减号。例如 1,3,5-99,-76</div>
+        </div>
+      </div>
+      <div class="dlg-row">
+        <label class="lbl">任务类别:</label>
+        <span class="m-select"><span>&lt;所有类别&gt;</span><i>▾</i></span>
+      </div>
+      <div class="dlg-row">
+        <label class="lbl">关键字:</label>
+        <span class="m-select"><span>&lt;所有关键字&gt;</span><i>▾</i></span>
+      </div>
+      <div class="dlg-row">
+        <label class="lbl">用户:</label>
+        <span class="m-select"><span>&lt;所有用户&gt;</span><i>▾</i></span>
+      </div>
+      <div class="dlg-row">
+        <label class="lbl">计算机:</label>
+        <span class="m-select"><span>&lt;所有计算机&gt;</span><i>▾</i></span>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <span class="m-btn">清除(A)</span>
+      <span class="spacer"></span>
+      <span class="err-inline"></span>
+      <span class="m-btn primary">确定</span>
+      <span class="m-btn">取消</span>
+    </div>
+  </div>
+</div>
+
+<h3>4.1 字段 → 数据 → SQL 映射</h3>
+<table>
+  <tr><th style="width:96px">对话框控件</th><th style="width:190px">控件形态 / 取值来源</th><th style="width:250px">EventsFilters 新字段</th><th>SQL（build_where_clause 追加）</th></tr>
+  <tr><td>记录时间</td><td>下拉：任何时间 / 今天 / 过去 24 小时 / 过去 7 天 / 自定义（<code>datetime-local</code> × 2，修复 P6）</td><td><code>time_start / time_end</code>（沿用）</td><td><code>event_time &gt;= ? AND event_time &lt;= ?</code>（本地时间串，沿用 <code>formatLocalSqlite</code>）</td></tr>
+  <tr><td>事件级别</td><td>5 个复选框；<b>信息 = 4</b>（修 P4），详细 = 5，关键 = 1，错误 = 2，警告 = 3</td><td><code>levels: Vec&lt;i64&gt;</code>（沿用）</td><td><code>level IN (?,…)</code>（沿用）</td></tr>
+  <tr><td>事件日志</td><td>单选下拉，&lt;所有日志&gt; + <code>filter_options.channels</code></td><td><code>channel: Option&lt;String&gt;</code> <span class="pill pill-blue">新增</span></td><td><code>channel = ?</code></td></tr>
+  <tr><td>事件来源</td><td>单选下拉（可输入过滤），&lt;所有来源&gt; + <code>filter_options.providers</code></td><td><code>provider: Option&lt;String&gt;</code> <span class="pill pill-blue">新增</span></td><td><code>provider_name = ?</code></td></tr>
+  <tr><td>事件 ID</td><td>单框文本，Win 语法（见 4.2），非法输入在框下红字提示、确定不生效</td><td><code>event_ids: Option&lt;String&gt;</code> <span class="pill pill-blue">新增</span></td><td>解析为 include/exclude（见 4.2）</td></tr>
+  <tr><td>任务类别</td><td>单选下拉，&lt;所有类别&gt; + <code>filter_options.task_categories</code></td><td><code>task_category: Option&lt;String&gt;</code> <span class="pill pill-blue">新增</span></td><td><code>task_category = ?</code></td></tr>
+  <tr><td>关键字</td><td>单选下拉，&lt;所有关键字&gt; + <code>filter_options.keywords</code>（keywords_name）</td><td><code>keywords: Option&lt;String&gt;</code> <span class="pill pill-blue">新增</span></td><td><code>keywords_name = ?</code></td></tr>
+  <tr><td>用户</td><td>单选下拉（可输入过滤），&lt;所有用户&gt; + <code>filter_options.users</code></td><td><code>user_name: Option&lt;String&gt;</code> <span class="pill pill-blue">新增</span></td><td><code>user_name = ?</code></td></tr>
+  <tr><td>计算机</td><td>单选下拉，&lt;所有计算机&gt; + <code>filter_options.computers</code></td><td><code>computer: Option&lt;String&gt;</code> <span class="pill pill-blue">新增</span></td><td><code>computer = ?</code></td></tr>
+  <tr><td colspan="4" style="background:var(--bg-soft)">工具栏全文搜索（不属于对话框）：<code>search_text / search_mode</code>（沿用，五列 LIKE，AND|OR 分段钮）。全部条件之间 <b>AND</b> 组合，与 Windows 行为一致。</td></tr>
+</table>
+
+<h3>4.2 事件 ID 语法解析（D4）</h3>
+<p>后端新增纯函数 <code>parse_event_id_spec(&amp;str) -&gt; Result&lt;EventIdSpec, String&gt;</code>（<span class="file-ref">evtx_analysis.rs</span>），规则：</p>
+<table>
+  <tr><th style="width:180px">输入片段</th><th>语义</th></tr>
+  <tr><td><code>41</code></td><td>include 单值</td></tr>
+  <tr><td><code>5-99</code></td><td>include 闭区间 [5, 99]（两端必填，<code>5-</code> / <code>-99</code> 均为错误）</td></tr>
+  <tr><td><code>-76</code></td><td>exclude 单值（仅<b>第一个字符</b>的 <code>-</code> 视为排除前缀）</td></tr>
+  <tr><td><code>-5-99</code></td><td>exclude 闭区间 [5, 99]</td></tr>
+  <tr><td>空串 / 全空白</td><td>无过滤（不生成子句）</td></tr>
+  <tr><td>其它（空 token、非数字、<code>99-5</code> 倒序、超 u32）</td><td><code>Err</code>，前端在输入框下方显示原始错误信息</td></tr>
+</table>
+<p>语义：<code>include 项之间 OR</code> → <code>AND NOT (exclude 项之间 OR)</code>。SQL 生成：</p>
+<pre><code>-- 1,3,5-99,-76 →
+(event_id IN (1,3) OR (event_id BETWEEN 5 AND 99))
+AND NOT (event_id IN (76))
+
+-- 只有排除项 "-76,1000-2000" →
+NOT (event_id IN (76) OR (event_id BETWEEN 1000 AND 2000))</code></pre>
+<div class="box box-warn"><span class="box-title">防劣化护栏</span>token 总数上限 128，超限报「条件过多」；单值走 <code>IN</code>，范围一律 <code>BETWEEN</code>——避免 <code>5-4294967295</code> 这类范围被展开成巨量占位符。</div>
+
+<h3>4.3 下拉取值：新命令 <code>operator_filter_options</code></h3>
+<pre><code>operator_filter_options(session_id) -&gt; FilterOptions {
+  channels: Vec&lt;Opt&gt;, providers: Vec&lt;Opt&gt;, task_categories: Vec&lt;Opt&gt;,
+  keywords: Vec&lt;Opt&gt;, users: Vec&lt;Opt&gt;, computers: Vec&lt;Opt&gt;,
+}   // Opt { value: String, count: i64 }</code></pre>
+<ul>
+  <li>实现：对 events 表逐列 <code>SELECT col, COUNT(*) FROM events GROUP BY col ORDER BY 2 DESC LIMIT 500</code>（NULL 与空串跳过）。</li>
+  <li>前端<b>每个会话缓存一次</b>：首次打开对话框时请求；「重新分析」换会话后失效重取。</li>
+  <li>下拉顶部常驻 <code>&lt;所有…&gt;</code> 空选项；选项超过 500 条时下拉内提供输入过滤（provider / user 两列值空间最大，必须有）。</li>
+</ul>
+
+<h3>4.4 对话框交互</h3>
+<ul>
+  <li><b>打开</b>：以当前已应用筛选回填表单；未加载下拉数据时下拉显示「加载中…」。</li>
+  <li><b>确定</b>：校验（事件 ID 语法、自定义时间先后顺序）→ 通过则一次性提交新筛选（单次重查询）并关闭；失败则红字提示、不关闭。</li>
+  <li><b>取消 / Esc / ✕</b>：丢弃修改关闭。</li>
+  <li><b>清除(A)</b>：全部控件复位为「不过滤」默认值（不关闭），同 Windows。</li>
+  <li>标题栏右侧显示当前文件名；无筛选时工具栏按钮为「筛选」，有筛选时为「筛选 ·N」（N = 启用组数）。</li>
+  <li>快速预设（现有 5 个）收进工具栏「⚡ 预设」下拉：应用预设 = 更新筛选状态（chips 同步显示、再点「筛选」可在对话框中继续微调）。</li>
+</ul>
+
+<!-- ================================================================ -->
+<h2 id="s5"><span class="sec-no">05</span>工具栏与筛选 chips</h2>
+<ul>
+  <li>chips 行仅在有筛选时出现（高约 28px），位于工具栏与表格之间；每个 chip 可单独 ✕ 移除（移除即重查询），末尾「清除全部」。</li>
+  <li>chip 文案映射：级别 → <code>级别: 错误+警告</code>；时间预设 → <code>时间: 过去 24 小时</code>，自定义 → <code>时间: 01-02 15:04 ~ 01-03 20:00</code>；事件 ID → 原样回显语法串；其余 → <code>字段: 值</code>（值过长截断 + title 悬停全文）。</li>
+  <li>计数展示升级：<code>筛选结果 X / 共 N 条</code>（两者分别来自带筛选 / 无筛选的 total；无筛选时仅显示「共 N 条」）。</li>
+  <li>FilterSidebar 组件整体下线（连同其假提示 P5、AND/OR 切换与搜索框一起迁入工具栏）。</li>
+  <li><b>搜索双入口收敛（实拍补充 ③）</b>：VirtualTable 新增 <code>hideGlobalSearch</code> prop，EVTX 视图下隐藏其内置「搜索所有列...」输入框与「N 行 | M 列」计数（后者与工具栏「共 N 条」重复），列显示下拉保留；全文搜索以工具栏输入框为唯一入口（仍经 <code>globalSearch → search_text</code> 管线，<span class="file-ref">EventTable.tsx:111-115</span> 映射不变）。VirtualTable 为通用组件，其余使用方不受影响。</li>
+  <li><b>表格铺满（实拍补充 ④）</b>：EventTable 末列（类别）改为弹性宽度填满容器剩余空间，消除右侧空白；其余列保持现有 min/max 约束。</li>
+</ul>
+
+<!-- ================================================================ -->
+<h2 id="s6"><span class="sec-no">06</span>详情面板规格（D2）</h2>
+
+<h3>6.1 容器与高度（修 P1）</h3>
+<table>
+  <tr><th style="width:150px">行为</th><th>规格</th></tr>
+  <tr><td>拖拽调高</td><td>面板上缘 7px 热区分隔条（<code>cursor: row-resize</code>，悬停高亮），纵向拖动改变面板高度，表格区 <code>flex-1</code> 自动让位。</td></tr>
+  <tr><td>边界</td><td>默认 <b>240px</b>；最小 <b>120px</b>；最大 = 主区高的 <b>70%</b>（拖拽时实时 clamp）。</td></tr>
+  <tr><td>收起 / 展开</td><td>页签栏右侧「▴ 收起」按钮 → 面板只剩页签栏（36px）；再点「▾ 展开」恢复原高度。收起状态与高度独立记忆。</td></tr>
+  <tr><td>双击复位</td><td>双击分隔条 → 恢复默认 240px 并展开。</td></tr>
+  <tr><td>记忆</td><td>高度 / 收起状态写入 <code>localStorage</code>（key <code>evtx-detail-height</code> / <code>evtx-detail-collapsed</code>），同一会话内跨文件、跨刷新保持。</td></tr>
+  <tr><td>空态</td><td>未选中事件时面板体显示居中提示「选择一条事件查看详情」；分隔条与收起按钮仍可用。</td></tr>
+</table>
+
+<h3>6.2 页签一「常规」</h3>
+<ol>
+  <li><b>头部属性行</b>（紧凑两行键值）：来源 · 事件 ID · 级别（着色徽标）／时间 · 计算机 · 用户 · 任务类别。EventID / GUID 等等宽字体。</li>
+  <li><b>描述正文</b>（实拍补充 ② 的重点优化对象）：<code>message</code> 完整 <code>whitespace-pre-wrap</code> 展示（13px、行高 1.7），长行自然换行不再截断；<b>区块右上角「⧉ 复制」按钮</b>——实拍中的消息（激活失败 + <code>Ruled=…;AppId=…</code> 参数串）正是排查时最常复制的内容；<b>不做「展开/收起」交互</b>——面板高度本身可调，避免双重滚动。<code>message</code> 为空时显示降级提示「未找到该事件的格式化描述（消息库未覆盖该提供程序），可查看『详细信息 → 友好视图』中的原始数据」。</li>
+  <li><b>EventData 键值表</b>：解析 <code>event_data</code> JSON 对象为「名称 / 值」两列表格（替代 P2 的 JSON 文本块）；<b>点击值即复制</b>（复制成功后短暂浮出「已复制」）。JSON 不是扁平对象（数组/嵌套）时降级为高亮 JSON 块（复用 <span class="file-ref">JsonHighlight.tsx</span>）；<code>event_data</code> 为空则整块省略。</li>
+</ol>
+<div class="box box-decision"><span class="box-title">实拍确认的删除项</span>「异常提示 Level 2 · 错误」行删除——与头部属性行的级别徽标信息完全重复（实拍佐证 ⑤），不加替代。</div>
+
+<h3>6.3 页签二「详细信息」</h3>
+<p>页签栏内嵌 <code>[友好视图 | XML 视图]</code> 分段切换（同 Windows「详细信息」页的「友好视图/XML」）：</p>
+<ul>
+  <li><b>友好视图</b>：现有分组（事件详情 / 系统 / 帐户）改为统一两列键值表（键右对齐灰、值左对齐，长值换行），值点击可复制；<b>移除「描述」行</b>（已归属「常规」页）与「异常提示」行（级别徽标本身已着色，信息重复）。</li>
+  <li><b>XML 视图</b>：渲染 <code>raw_xml</code>，规格见第 7 节。若解析时未勾选「包含原始 XML」（<code>raw_xml</code> 为空）：显示降级提示「解析时未包含原始 XML——重新分析并勾选『包含原始 XML』后可用」+ 若有 <code>event_data</code> 则继续以高亮 JSON 展示可用数据。</li>
+</ul>
+
+<h3>6.4 数据流不变</h3>
+<p>仍为选中行 → <code>getEventDetail(sessionId, recordId)</code> 单条拉取；页签状态保留在面板内部（切换事件不重置页签选择）。</p>
+
+<!-- ================================================================ -->
+<h2 id="s7"><span class="sec-no">07</span>XML / JSON 原始视图渲染（D3）</h2>
+
+<div class="xml-view">
+  <div class="xml-bar">raw_xml · 9 行<span class="btn">⧉ 复制</span></div>
+  <div class="xml-body">
+    <div class="xml-ln">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9</div>
+    <div class="xml-code"><span class="tx">&lt;</span><span class="tg">Event</span> <span class="at">xmlns</span><span class="tx">=</span><span class="st">"http://schemas.microsoft.com/win/2004/08/events/event"</span><span class="tx">&gt;</span>
+  <span class="tx">&lt;</span><span class="tg">System</span><span class="tx">&gt;</span>
+    <span class="tx">&lt;</span><span class="tg">Provider</span> <span class="at">Name</span><span class="tx">=</span><span class="st">"Kernel-Power"</span> <span class="at">Guid</span><span class="tx">=</span><span class="st">"{331c3b3a-2005-44c2-ac5e-77220c37d6b4}"</span><span class="tx">/&gt;</span>
+    <span class="tx">&lt;</span><span class="tg">EventID</span><span class="tx">&gt;</span><span class="tx">41</span><span class="tx">&lt;/</span><span class="tg">EventID</span><span class="tx">&gt;</span>
+    <span class="tx">&lt;</span><span class="tg">Level</span><span class="tx">&gt;</span><span class="tx">2</span><span class="tx">&lt;/</span><span class="tg">Level</span><span class="tx">&gt;</span>
+  <span class="tx">&lt;/</span><span class="tg">System</span><span class="tx">&gt;</span>
+  <span class="cm">&lt;!-- EventData 若干 Name/Value 节点 --&gt;</span>
+<span class="tx">&lt;/</span><span class="tg">Event</span><span class="tx">&gt;</span></div>
+  </div>
+</div>
+
+<ul>
+  <li><b>实现</b>：新工具 <span class="file-ref">highlight-xml.ts</span>（正则 tokenizer，无新依赖）：标签 <span style="color:#1a7f37">绿</span>、属性名 <span style="color:#0969da">蓝</span>、字符串 <span style="color:#8250df">淡紫</span>、注释灰、文本默认色；HTML 转义后按行渲染（行号列 + 代码列两列 grid）。</li>
+  <li><b>复制</b>：右上角「⧉ 复制」复制<b>未着色的原始文本</b>（Clipboard API，降级 <code>document.execCommand</code>）。</li>
+  <li><b>缩进</b>：渲染前按标签层级重排为 2 空格缩进（原始 <code>raw_xml</code> 常为单行或乱缩进；重排只调空白，不改内容）。复制导出的也是重排后的文本。</li>
+  <li><b>护栏</b>：超过 2000 行截断并显示「已截断（共 N 行）」；单条事件 XML 体量通常 &lt; 10KB，不做虚拟滚动。</li>
+  <li><b>JSON</b>：EventData 块与友好视图中的 JSON 复用现有 <span class="file-ref">JsonHighlight.tsx</span> + 行号/复制容器（同一封装组件 <code>CodeView</code>：行号、复制、截断逻辑对 XML/JSON 共用）。</li>
+</ul>
+
+<!-- ================================================================ -->
+<h2 id="s8"><span class="sec-no">08</span>后端变更（API 与 SQL）</h2>
+
+<h3>8.1 EventsFilters 扩展（ts-rs 重新导出）</h3>
+<pre><code>pub struct EventsFilters {
+    // 既有字段保留：search_text, search_mode, levels, time_start, time_end
+    /// Win 语法原始串: "1,3,5-99,-76"（后端 parse_event_id_spec 解析）
+    pub event_ids:    Option&lt;String&gt;,
+    pub channel:      Option&lt;String&gt;,
+    pub provider:     Option&lt;String&gt;,
+    pub task_category:Option&lt;String&gt;,
+    pub keywords:     Option&lt;String&gt;,
+    pub user_name:    Option&lt;String&gt;,
+    pub computer:     Option&lt;String&gt;,
+}</code></pre>
+<ul>
+  <li>全部 <code>#[ts(optional)]</code>，旧调用方（统计页、已有测试）零改动；<code>operator_query_events</code> 透传结构体，无需改 operator_manager 路由。</li>
+  <li>新命令 <code>operator_filter_options(session_id)</code> 在 <span class="file-ref">lib.rs</span> 注册并经会话路由取 db_path（与 <code>operator_event_stats</code> 同模式）。</li>
+  <li>类型导出走既有 <code>write_ts</code> 机制（<span class="file-ref">lib.rs:304</span> 附近追加 FilterOptions），前端 <code>~/lib/generated/</code> 再生成。</li>
+</ul>
+
+<h3>8.2 build_where_clause 追加子句</h3>
+<p>在既有 levels / time / search 之后追加：新字段非空则各生成一个子句，彼此 <code>AND</code>。等值字段一律参数化 <code>col = ?</code>；<code>event_ids</code> 走 4.2 的解析结果（<code>IN / BETWEEN / NOT</code> 组合）。SQL 注入面不变：无字符串拼接用户输入，全部占位符。</p>
+
+<h3>8.3 单元测试（Rust，跟随现有 query_events 测试组）</h3>
+<ul>
+  <li><code>parse_event_id_spec</code>：单值 / 范围 / 排除 / 排除范围 / 混合 / 空串 / 倒序范围 / 非数字 / 超限 token 数。</li>
+  <li><code>query_events</code> 新过滤字段各一条（构造内存库断言命中行集）；组合条件 AND 语义。</li>
+  <li><code>operator_filter_options</code>：分组计数、LIMIT、NULL 跳过。</li>
+</ul>
+
+<!-- ================================================================ -->
+<h2 id="s9"><span class="sec-no">09</span>顺带修复的缺陷</h2>
+<table>
+  <tr><th style="width:60px">编号</th><th>修复</th><th style="width:300px">落点</th></tr>
+  <tr><td>P4</td><td>「信息」级别值 <code>0 → 4</code>（级别映射常量收敛到一处共享，EventTable / Dialog / DetailPanel 三处引用同一常量，杜绝再漂移）</td><td>新建 <span class="file-ref">evtx-levels.ts</span> 常量模块</td></tr>
+  <tr><td>P5</td><td>移除 <code>field:value</code> 假提示；搜索框 placeholder 改为「全文搜索：来源 / 事件 ID / 类别 / 描述」</td><td>FilterSidebar 下线后随 D6 落在工具栏</td></tr>
+  <tr><td>P6</td><td>自定义时间改 <code>datetime-local</code> 原生控件，提交前校验 start ≤ end</td><td>对话框「记录时间 → 自定义」</td></tr>
+</table>
+
+<!-- ================================================================ -->
+<h2 id="s10"><span class="sec-no">10</span>边界情况与性能</h2>
+<ul>
+  <li><b>大库 GROUP BY</b>：filter_options 六个分组查询在 100 万行级 events 表上各约 100~300ms，首次打开对话框可感知但可接受（会话级缓存后零成本）。若实测不可接受，备选：解析期写入 stat 表（列为本期非目标）。</li>
+  <li><b>带筛选的 total</b>：<code>COUNT(*)</code> 全表扫已在现网实现，新增等值条件不改变复杂度；事件 ID 排除-only 条件（<code>NOT IN</code>）选择性差，配合分页 LIMIT 仍可接受，文档记录不做索引变更。</li>
+  <li><b>空结果</b>：筛选后 0 条 → 表格空态文案「无匹配事件」+ chips 行保留（便于快速移除条件）。</li>
+  <li><b>下拉值超 500</b>：截断 + 输入过滤；后端再按需不展开（非目标）。</li>
+  <li><b>时间精度</b>：自定义时间只到秒，<code>event_time</code> 微秒精度串的字符串比较语义不变（同前缀比较，与现行为一致）。</li>
+  <li><b>reanalyze 生命周期</b>：重分析 → 新会话 → 筛选状态、chips、下拉缓存全部重置。</li>
+</ul>
+
+<!-- ================================================================ -->
+<h2 id="s11"><span class="sec-no">11</span>非目标</h2>
+<ul>
+  <li>对话框「XML」页签（手写 XPath 查询）——v2 不做，控件占位显示但禁用（标注“即将支持”）。</li>
+  <li>搜索框 <code>field:value</code> 结构化语法解析（D6：结构化筛选由对话框承担）。</li>
+  <li>XML 树形折叠视图（D3 已选静态高亮；如后续有需求另行立项）。</li>
+  <li>命名筛选方案的保存 / 导出（可作 v3 候选）。</li>
+  <li>解析管线、DB schema、VirtualTable 分页机制均不动。</li>
+</ul>
+
+<!-- ================================================================ -->
+<h2 id="s12"><span class="sec-no">12</span>实施分期</h2>
+
+<div class="phase">
+  <h3>Phase 1 · 详情面板重构（纯前端，独立可交付）</h3>
+  <p><span class="file-ref">EventDetailPanel.tsx</span> 重写为两页签；新增 <span class="file-ref">highlight-xml.ts</span> + <span class="file-ref">CodeView.tsx</span>（行号/复制/截断）；<span class="file-ref">index.tsx</span> 接入拖拽高度 + localStorage；新增 <span class="file-ref">evtx-levels.ts</span> 常量模块（含 P4 修复）。测试：面板组件单测 + 拖拽行为冒烟。</p>
+</div>
+<div class="phase">
+  <h3>Phase 2 · 后端筛选扩展</h3>
+  <p><span class="file-ref">evtx_analysis.rs</span>：EventsFilters 扩展、<code>parse_event_id_spec</code>、build_where_clause 追加、<code>operator_filter_options</code> + FilterOptions 导出、单测；cargo test + ts-rs 再生成。</p>
+</div>
+<div class="phase">
+  <h3>Phase 3 · 筛选对话框与工具栏</h3>
+  <p>新增 <span class="file-ref">FilterDialog.tsx</span>（表单 + 校验 + 下拉缓存）；<span class="file-ref">EventToolbar.tsx</span> 加搜索框 / AND|OR / 筛选按钮 / 预设菜单；chips 行组件；<span class="file-ref">FilterSidebar.tsx</span> 下线；<span class="file-ref">index.tsx</span> 布局改为单列全宽；VirtualTable 加 <code>hideGlobalSearch</code> prop 并在 EVTX 视图启用；EventTable 末列弹性铺满。P5/P6 随此落地。</p>
+</div>
+<div class="phase">
+  <h3>Phase 4 · 收口</h3>
+  <p>全量测试（<code>cargo test</code> + GUI vitest）；<b>release 验证前必须 <code>bun run build</code> 重建 dist</b>（历史教训：旧 dist 导致「解析超时」误报）；对照第 13 节验收清单逐项打勾。</p>
+</div>
+
+<!-- ================================================================ -->
+<h2 id="s13"><span class="sec-no">13</span>验收清单</h2>
+<ul class="checklist">
+  <li>拖拽分隔条可改详情面板高度（120px ~ 主区 70%），双击复位 240px，收起/展开可用，刷新后高度与收起状态保持。</li>
+  <li>「常规」页：头部属性、描述完整多行展示、EventData 键值表；点击任意值复制成功并浮出「已复制」；描述区块有独立「⧉ 复制」按钮。</li>
+  <li>长消息（如截图中的激活失败长串）在面板内完整换行显示，拖高面板后无需滚动即可看全大部分内容，无截断省略号。</li>
+  <li>「详细信息」页：友好视图 / XML 视图切换正常；XML 有语法高亮、行号、一键复制（复制内容与显示一致）；未含 XML 时出现重新分析提示并降级显示 EventData JSON。</li>
+  <li>筛选对话框 9 组控件齐全，下拉数据来自 filter_options 且会话内缓存；「重新分析」后缓存失效。</li>
+  <li>事件 ID 单框：<code>1,3,5-99,-76</code> 筛选结果正确（Rust 单测 + UI 冒烟）；非法输入红字提示且确定不生效。</li>
+  <li>级别筛选：勾选「信息」能筛出 level=4 事件（P4 修复回归）。</li>
+  <li>chips 逐个移除与「清除全部」均即时重查询；计数显示「筛选结果 X / 共 N 条」。</li>
+  <li>右侧筛选栏移除后：表格全宽无布局回归；统计页、选择器、解析进度页不受影响。</li>
+  <li>搜索框仅全文检索，界面无 field:value 提示残留；<b>全文搜索只有一个入口</b>（工具栏），VirtualTable 内置搜索框在 EVTX 视图不再出现。</li>
+  <li>表格列铺满容器宽度，无右侧大片空白；列显示下拉仍可用。</li>
+  <li><code>cargo test</code> 与前端测试全绿；<code>bun run build</code> 后 release 包人工验证通过。</li>
+</ul>
+
+<div class="box box-ok" style="margin-top:28px"><span class="box-title">决策待办</span>以上设计已含 4 项已确认决策（D1~D4）与 2 项衍生决策（D5 按日志/按源简化为双下拉、D6 搜索框保持纯全文）。如对 D5/D6 有异议请在实施前提出；其余按 Phase 1 → 4 顺序开工。</div>
+
+<!-- ================================================================ -->
+<h2 id="s14"><span class="sec-no">14</span>追加需求：统计页规则热重算（2026-10-04 拍板并实施）</h2>
+
+<p>场景表是<b>解析时</b>由 SceneRouter 写入的派生数据（events 表 → 路由匹配 → 场景表）。在此前提下，统计页「场景命中」区新增「⚙ 更改规则」入口：<b>在现有分析库上重跑规则路由</b>（新命令 <code>operator_reapply_rules</code>），读 events 表 → 匹配 → DROP 全部旧场景表 → 按新规则重建，<b>不重新解析 EVTX</b>（秒级）。events / stat_* 表与消息库产物不受影响；换消息库仍须完整重解析（消息文本是解析期替换的）。</p>
+
+<table>
+  <tr><th style="width:150px">部件</th><th>规格</th></tr>
+  <tr><td>后端 <code>reapply_rules</code></td><td>规则 ≥1 条（空选择报「至少选择一个规则文件」）；<code>load_rules</code> → SceneRouter → 单事务重建；SELECT events 全 25 列重建 ParsedEvent（qualifiers/version 为解析期字段不落盘，置 None）；报告 <code>ScenarioRebuildReport { rules_used, tables, matched_events, scanned_events }</code>。</td></tr>
+  <tr><td>前端 <code>RulePickerDialog</code></td><td>轻量对话框：规则目录（复用 <code>evtx-rules-dir</code> 会话内记忆，打开自动载入）+ <code>list_rules</code> 文件复选列表（规则名 → 目标表 + EventID/通道摘要）+「应用到当前库」。<b>预勾选当前生效规则</b>（AnalysisMeta.rules ∩ 目录内可解析规则）；未选规则时按钮禁用；应用后显示绿色报告条并刷新场景表。</td></tr>
+  <tr><td>已知口径</td><td>list_rules 静默跳过无法解析的 YAML（与解析侧同口径）；目录无可解析规则时提示空态。</td></tr>
+</table>
+
+<p class="cap"><b>与重解析的分工</b>：只换规则 → 热重算（秒级）；换消息库 / 增删原始 XML / 换文件 → 「重新分析」全量重解析（分钟级）。</p>
+
+</body>
+</html>

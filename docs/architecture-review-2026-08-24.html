@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <title>架构审查 — hotech-analyzer-gui</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+      mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" });
+    </script>
+    <style>
+      .seam { stroke-dasharray: 4 4; }
+      .leak { stroke: #dc2626; }
+      .deep { background: linear-gradient(135deg, #0f172a, #1e293b); }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      svg text { font-size: 11px; fill: #334155; }
+      .bblock { border: 1px solid #cbd5e1; background: #fff; border-radius: 8px; }
+      .bblock-deep { border: 2px solid #0f172a; background: linear-gradient(135deg, #0f172a, #1e293b); color: #e2e8f0; border-radius: 8px; }
+      .hdl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: #94a3b8; }
+    </style>
+  </head>
+  <body class="bg-stone-50 text-slate-900 font-sans">
+    <main class="max-w-5xl mx-auto px-6 py-12 space-y-12">
+
+      <!-- ═══════════════ HEADER ═══════════════ -->
+      <header>
+        <div class="flex items-baseline justify-between border-b border-slate-200 pb-4">
+          <h1 class="font-serif text-3xl">架构审查 — <span class="text-slate-500">hotech-analyzer-gui</span></h1>
+          <span class="text-sm text-slate-400">2026-08-24</span>
+        </div>
+        <div class="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-500">
+          <span class="flex items-center gap-2"><span class="inline-block w-4 h-4 border-2 border-slate-800 rounded"></span> 模块（module）</span>
+          <span class="flex items-center gap-2"><span class="inline-block w-6 border-t-2 border-dashed border-slate-400"></span> 接缝（seam）</span>
+          <span class="flex items-center gap-2"><span class="inline-block w-4 h-3 bg-red-500 rounded-sm"></span> 泄漏 / 漂移</span>
+          <span class="flex items-center gap-2"><span class="inline-block w-5 h-3 rounded-sm bg-slate-800"></span> 深模块（deep）</span>
+        </div>
+        <p class="mt-4 text-sm text-slate-600 leading-relaxed">
+          术语沿用架构词汇表：<b>模块 module</b>＝有接口有实现的东西；<b>接口 interface</b>＝调用方必须知道的一切（不单是类型签名）；<b>深度 depth</b>＝小接口背后的大行为；<b>浅模块 shallow</b>＝接口几乎与实现一样复杂；<b>接缝 seam</b>＝可不动原处代码就改变行为的位置；<b>删除测试 deletion test</b>＝删掉它，复杂度是消失还是散到 N 处调用方。
+        </p>
+      </header>
+
+      <!-- ═══════════ 本次落地进度 ═══════════ -->
+      <section id="progress" class="bblock-deep p-5 space-y-3">
+        <div class="font-serif text-xl">本轮落地进度（2026-08-24）</div>
+        <ul class="text-sm text-slate-300 space-y-1.5">
+          <li>✅ <span class="text-slate-100 font-medium">候选 #4 — identity 恒等式编进接口</span> · 已实现（下方卡内有落地说明）</li>
+          <li>✅ <span class="text-slate-100 font-medium">候选 #1 — 渲染器注册表单一化</span> · 已实现（唯一事实源 + 真跨语言校验）</li>
+          <li>✅ <span class="text-slate-100 font-medium">修 tsc 基线</span> · 34 → 0 错误；sqlite 管道换用 ts-rs 生成类型（顺带修掉 #7 的镜像漂移）</li>
+          <li>✅ <span class="text-slate-100 font-medium">小遗留收敛</span> · 删死 barrel/死路由；<span class="mono">lib/path.ts</span> + <span class="mono">lib/dialog.ts</span>；formatBytes 收敛</li>
+          <li>⏳ <span class="text-slate-100 font-medium">候选 #5 — sqlite-view 迁移基座</span> · 方案已定，待先拍板「自定义 SQL 数据流」，留作独立阶段</li>
+        </ul>
+      </section>
+
+      <section id="candidates" class="space-y-12">
+
+        <!-- ════════ CARD 1: 渲染器注册表 ════════ -->
+        <article class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="font-serif text-xl">1 · 收敛渲染器注册表：一份事实源，余者派生</h2>
+            <span class="text-xs px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 font-medium">Strong — 强烈建议</span>
+            <span class="text-xs px-2 py-1 rounded-full bg-slate-100 text-slate-600 mono">in-process</span>
+          </div>
+
+          <div class="mono text-sm text-slate-600 space-y-0.5">
+            apps/gui/src/renderers/index.tsx · apps/gui/src/routes/tools/tool-definitions.ts ·<br/>
+            apps/gui/src/renderers/copy-view/index.tsx · apps/render-verify/src/check.rs · apps/gui/src/renderers/_shared.ts
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-4">
+            <!-- BEFORE -->
+            <div class="bblock p-4">
+              <div class="hdl mb-3">Before · 一份知识 5 处自重抄</div>
+              <div class="space-y-2 text-xs">
+                <div class="bblock px-3 py-2"><span class="font-medium">renderers/index.tsx</span><div class="text-slate-500">array List KNOWN_RENDERERS[8]</div></div>
+                <div class="text-center text-slate-400">▼ 同一文件又枚举一遍 · 别处各抄各的</div>
+                <div class="grid grid-cols-1 gap-2">
+                  <div class="bblock px-3 py-2"><span class="font-medium">rendererMap</span> <span class="text-slate-500">同文件第 2 遍</span></div>
+                  <div class="bblock px-3 py-2 border-red-300"><span class="font-medium">RENDERER_META (tools)</span> <span class="text-red-600">flatMap 静默丢弃</span></div>
+                  <div class="bblock px-3 py-2"><span class="font-medium">MEMBER_RENDERERS (copy-view)</span> <span class="text-slate-500">6/8 部分副本</span></div>
+                  <div class="bblock px-3 py-2 border-red-300"><span class="font-medium">check.rs 同步测试</span> <span class="text-red-600">同义反复：两个 Rust 字面量互比</span></div>
+                  <div class="bblock px-3 py-2"><span class="font-medium">_shared.ts memberRender</span> <span class="text-slate-500">扩展名 → render 表</span></div>
+                </div>
+              </div>
+            </div>
+            <!-- AFTER -->
+            <div class="bblock p-4">
+              <div class="hdl mb-3">After · 一处定义，多处派生</div>
+              <div class="space-y-2 text-xs">
+                <div class="bblock-deep px-3 py-3">
+                  <div class="font-medium">renderer 注册表（单一模块）</div>
+                  <div class="text-slate-300 mt-1">KNOWN_RENDERERS + meta + memberRender 全部派生自此</div>
+                </div>
+                <div class="text-center text-slate-400">▼ 消费方只读这一处接口</div>
+                <div class="grid grid-cols-3 gap-2">
+                  <div class="bblock px-2 py-2 text-center">工具索引</div>
+                  <div class="bblock px-2 py-2 text-center">copy 深链</div>
+                  <div class="bblock px-2 py-2 text-center">check.rs 校验</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+            <div>
+              <div class="font-medium text-slate-700">Problem</div>
+              <p class="text-slate-600 leading-relaxed">渲染器清单是全仓被抄最多次的不变量，但没有一处生成它；新增渲染器要改 4–6 处，且 <span class="mono">RENDERER_META</span> 用 flatMap 静默吞掉漏配项、<span class="mono">check.rs</span> 的“同步测试”只验证两个 Rust 字面量相等，从不读 TS 侧——检查形同虚设。</p>
+            </div>
+            <div>
+              <div class="font-medium text-slate-700">Solution</div>
+              <p class="text-slate-600 leading-relaxed">建一个注册表模块作为唯一接口：输入 render 字符串，输出组件 + 元数据 + 成员回退映射；工具索引、渲染映射、memberRender、Rust 校验全部从它派生。</p>
+            </div>
+          </div>
+
+          <ul class="text-sm text-slate-600 space-y-1">
+            <li class="font-medium">Wins</li>
+            <li>· 局部性 locality：改一个渲染器 = 改一处，验证集中在一处</li>
+            <li>· 删除测试：5 份拷贝消失，新增的那一份承载全部行为</li>
+            <li>· 杠杆 leverage：check.rs 的“同步”第一次真正对照 TS 事实源</li>
+            <li>· 接口收缩：调用方只学一个注册表接口，替代 5 份易漂移的拷贝</li>
+          </ul>
+          <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+            ✅ <b>已落地（2026-08-24）：</b><span class="mono">renderers/index.tsx</span> 收敛为唯一注册表（RENDERER_DEFS 派生 KNOWN_RENDERERS / rendererMap / 工具卡 / 成员深链）；copy-view 去副本；<span class="mono">check.rs</span> 同步测试改为真跨语言校验（直接读 TS 源提取 render 字面量）。
+          </div>
+        </article>
+
+        <!-- ════════ CARD 2: 表格胶水 ════════ -->
+        <article class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="font-serif text-xl">2 · 表格胶水做成共享适配器：csv/json 不再各抄一遍引擎</h2>
+            <span class="text-xs px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 font-medium">Strong — 强烈建议</span>
+            <span class="text-xs px-2 py-1 rounded-full bg-slate-100 text-slate-600 mono">in-process</span>
+          </div>
+
+          <div class="mono text-sm text-slate-600 space-y-0.5">
+            apps/gui/src/renderers/csv-table/index.tsx · apps/gui/src/renderers/json-table/index.tsx ·<br/>
+            （对照：apps/gui/src/renderers/evtx-view/EventTable.tsx — 已走正确的浅封装形态）
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-4">
+            <!-- BEFORE -->
+            <div class="bblock p-4">
+              <div class="hdl mb-3">Before · 左右各一份 ~110 行胶水</div>
+              <div class="grid grid-cols-2 gap-2 text-xs">
+                <div class="space-y-1">
+                  <div class="bblock px-2 py-1.5 text-center font-medium">csv-table</div>
+                  <div class="bblock px-2 py-1 border-red-300">取数三态 fetch</div>
+                  <div class="bblock px-2 py-1 border-red-300">搜索/筛选/排序引擎</div>
+                  <div class="bblock px-2 py-1 border-red-300">columns/rowData memo</div>
+                  <div class="bblock px-2 py-1 border-red-300">EMPTY_HEADERS 哨兵</div>
+                </div>
+                <div class="space-y-1">
+                  <div class="bblock px-2 py-1.5 text-center font-medium">json-table</div>
+                  <div class="bblock px-2 py-1 border-red-300">取数三态 fetch</div>
+                  <div class="bblock px-2 py-1 border-red-300">搜索/筛选/排序引擎</div>
+                  <div class="bblock px-2 py-1 border-red-300">columns/rowData memo</div>
+                  <div class="bblock px-2 py-1 border-red-300">EMPTY_HEADERS 哨兵</div>
+                </div>
+              </div>
+              <p class="text-xs text-slate-500 mt-2">红色块逐字节相同 → 新表格渲染器还得再抄一遍。</p>
+            </div>
+            <!-- AFTER -->
+            <div class="bblock p-4">
+              <div class="hdl mb-3">After · 一个共享表格适配器</div>
+              <div class="space-y-2 text-xs">
+                <div class="grid grid-cols-2 gap-2">
+                  <div class="bblock px-2 py-1.5 text-center font-medium">csv-table</div>
+                  <div class="bblock px-2 py-1.5 text-center font-medium">json-table</div>
+                </div>
+                <div class="text-center text-slate-400">▼ 只提供 loader + 列定义</div>
+                <div class="bblock-deep px-3 py-2">
+                  <div class="font-medium">表格适配器（共享模块）</div>
+                  <div class="text-slate-300 mt-0.5">三态取数 · 内存查询引擎 · 列构建 · 身份稳定</div>
+                </div>
+                <div class="text-center text-slate-400">▼ 唯一基座</div>
+                <div class="bblock px-2 py-1.5 text-center">VirtualTable（唯一表格基座）</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+            <div>
+              <div class="font-medium text-slate-700">Problem</div>
+              <p class="text-slate-600 leading-relaxed">csv 与 json 渲染器是同一组件写了两遍：搜索/筛选/排序引擎、EMPTY_HEADERS 哨兵、cancelled-fetch 三态、空态/加载分支约 110 行逐字节相同；<span class="mono">EventTable</span> 只交 loader + 列元数据、其余交给基座，才是正确形态——现结构把每个新表格渲染器推到必须重抄。</p>
+            </div>
+            <div>
+              <div class="font-medium text-slate-700">Solution</div>
+              <p class="text-slate-600 leading-relaxed">抽一个 rowData → VirtualTable 的共享适配器（取数三态 + 内存查询引擎 + 列构建），渲染器只剩 loader 与列定义两个参数；csv 的 Rust 排序与三显示模式作为可选项留在其上。</p>
+            </div>
+          </div>
+
+          <ul class="text-sm text-slate-600 space-y-1">
+            <li class="font-medium">Wins</li>
+            <li>· 局部性 locality：查询引擎只活一处，bug 集中在一处</li>
+            <li>· 杠杆 leverage：新表格渲染器只写 loader，继承全部行为</li>
+            <li>· 测试只跨一个接口：引擎 + 身份 + 三态一次测完</li>
+            <li>· 删 ~220 行重复；EMPTY_HEADERS 哨兵收进适配器内部</li>
+          </ul>
+        </article>
+
+        <!-- ════════ CARD 3: 20 成员 god object ════════ -->
+        <article class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="font-serif text-xl">3 · 收窄 useVirtualTable 的外层接缝：20 成员按内部接线设计，而非消费者</h2>
+            <span class="text-xs px-2 py-1 rounded-full bg-amber-100 text-amber-800 font-medium">Worth exploring — 值得探索</span>
+            <span class="text-xs px-2 py-1 rounded-full bg-slate-100 text-slate-600 mono">in-process</span>
+          </div>
+
+          <div class="mono text-sm text-slate-600 space-y-0.5">
+            apps/gui/src/components/VirtualTable/useVirtualTable.ts（VirtualTableApi :60-100）·<br/>apps/gui/src/components/VirtualTable/index.tsx（解构全部 20 成员）· 5 个消费者
+          </div>
+
+          <!-- mass diagram -->
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="bblock p-4">
+              <div class="hdl mb-3">Before · 接口≈实现高度（浅）</div>
+              <div class="flex flex-col items-center gap-2 text-xs">
+                <div class="w-48 text-center px-3 py-6 bg-slate-100 border-2 border-slate-800 rounded rounded-t-lg">接口 20 成员<br/><span class="text-slate-500">table · loadPage · refresh · scrollTop · perf · columnFilterModes · …</span></div>
+                <div class="w-48 text-center px-3 py-6 bg-slate-200 border border-slate-400 rounded">实现（内部接线）</div>
+                <p class="text-slate-500">→ 消费者（csv/json/reg/filetree）只透传 api，勾不到 loadPage/perf，却装在公共接口里</p>
+              </div>
+            </div>
+            <div class="bblock p-4">
+              <div class="hdl mb-3">After · 小接口、大实现（深）</div>
+              <div class="flex flex-col items-center gap-2 text-xs">
+                <div class="w-48 text-center px-3 py-2 bg-emerald-50 border-2 border-slate-800 rounded rounded-t-lg">公共接口<br/><span class="text-slate-500">columns · loadPage · 只读状态三件</span></div>
+                <div class="w-48 text-center px-3 py-8 bg-slate-200 border border-slate-400 rounded">实现：滚动/筛选/选中/perf 收进内部，供内部组件私有消费</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+            <div>
+              <div class="font-medium text-slate-700">Problem</div>
+              <p class="text-slate-600 leading-relaxed">hook 返回 20 成员、横向混装六类关注点；兄弟组件全量解构，使“公开契约”＝“内部 hook↔组件契约”。输入侧只有 pageSize/rowHeight 两项，输出侧却肥硕——不对称接口诱使消费者绕过基座的重置/串行不变量（refresh、setScrollTop、perf 都可直触）。</p>
+            </div>
+            <div>
+              <div class="font-medium text-slate-700">Solution</div>
+              <p class="text-slate-600 leading-relaxed">把公开接口收成消费者真正需要的窄子集；滚动机制、选中行、perf 观测转为组件与 hook 之间的私有契约（内部接缝），不对外暴露。</p>
+            </div>
+          </div>
+
+          <ul class="text-sm text-slate-600 space-y-1">
+            <li class="font-medium">Wins</li>
+            <li>· 接口收缩：调用方要学的表面变小，误用面变小</li>
+            <li>· 局部性 locality：重置/串行不变量再也无法从外绕过</li>
+            <li>· 测试表层贴合公共接口：外部测试不再需要驱动机械成员</li>
+          </ul>
+        </article>
+
+        <!-- ════════ CARD 4: 身份恒等式 ════════ -->
+        <article class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="font-serif text-xl">4 · 把 identity 恒等式编码进接口：负载不稳 → OOM 循环，且零强制</h2>
+            <span class="text-xs px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 font-medium">Strong — 强烈建议</span>
+            <span class="text-xs px-2 py-1 rounded-full bg-slate-100 text-slate-600 mono">in-process</span>
+          </div>
+
+          <div class="mono text-sm text-slate-600 space-y-0.5">
+            apps/gui/src/components/VirtualTable/useVirtualTable.ts :269-272（refresh effect）· :249-265（refresh）· :193-245（loadPageInternal）·
+            PageLoader :52-58 · columnTypes/fullUniqueValues memo :308-341
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="bblock p-4">
+              <div class="hdl mb-3">Before · 静默死循环</div>
+              <div class="rounded-lg border border-slate-200 bg-white p-2">
+                <pre class="mermaid text-xs">
+flowchart TD
+  A[consumer 每渲染重建 loadPage] --> B[refresh]
+  B --> C[setPageCache new Map]
+  C --> D[重渲染 → 新 loadPage]
+  D --> A
+  A -.leak.-> E[OOM in dev]
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  class A,E leak
+                </pre>
+              </div>
+              <p class="text-xs text-slate-500 mt-2">eslint-disable 把损失依赖藏起来；约束只活在两处 consumer 注释里；PageLoader 是裸函数类型，无从传达“必须稳定”。</p>
+            </div>
+            <div class="bblock p-4">
+              <div class="hdl mb-3">After · 接口自带护栏</div>
+              <div class="rounded-lg border border-slate-200 bg-white p-2">
+                <pre class="mermaid text-xs">
+flowchart TD
+  A[loadPage 传入 hook] --> G{dev 身份护栏<br/>同前次 reference?}
+  G -- 否 --> H[warn + 拒绝刷新]
+  G -- 是且有序 --> B[refresh]
+  B --> C[setPageCache new Map]
+  C --> D[重渲染]
+  D --> A
+  classDef guard stroke:#059669,stroke-width:2px;
+  class G guard
+                </pre>
+              </div>
+              <p class="text-xs text-slate-500 mt-2">同一根因修掉 memo 依赖不稳：columnTypes/fullUniqueValues 拿 getAllLeafColumns() 当依赖，该引用每渲染都新——滚动时每帧重扫全量缓存页。两处修复是同一类“引用不稳”问题。</p>
+            </div>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+            <div>
+              <div class="font-medium text-slate-700">Problem</div>
+              <p class="text-slate-600 leading-relaxed">refresh effect 的依赖链把 refresh 身份绑定到 loadPage 身份；consumer 稍微重建 loadPage（如 `data?.headers ?? []` 而非哨兵）即 OOM。全仓零强制：无 dev 护栏、无 console.warn、无 useRef 比对。另有同类的引用不稳：两个 memo 的依赖都含每渲染新建的 getAllLeafColumns()，百万行 CSV 滚动时每帧重扫整页——正好撞上 PLAN 要防的 “O(n²) 级回归”。</p>
+            </div>
+            <div>
+              <div class="font-medium text-slate-700">Solution</div>
+              <p class="text-slate-600 leading-relaxed">把“loadPage 必须稳定”从 consumer 注释搬进 hook 自身的接口：dev 模式用 useRef 比对前次 identity，不稳就告警并拒绝刷新；memo 依赖改稳定引用，消除滚动时重扫。</p>
+            </div>
+          </div>
+
+          <ul class="text-sm text-slate-600 space-y-1">
+            <li class="font-medium">Wins</li>
+            <li>· 恒等式第一次被接口传达，而非注释——开发者与 AI 代理都不会静默写坏</li>
+            <li>· locality：一处护栏管住全部现有 + 未来消费方</li>
+            <li>· 是第 2、第 5 项的前提：共享适配器与 sqlite 迁移都安全落地</li>
+            <li>· 消除滚动时 O(rows)/帧：showPerfStats 测的不再是自伤基座</li>
+          </ul>
+          <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+            ✅ <b>首选已落地（2026-08-24）：</b>重载契约重构为 <span class="mono">loadPage→ref</span> + <span class="mono">reloadDeps</span>/<span class="mono">reload()</span> 显式信号；1 在途 + ≤8 排队 latest-wins 合并；epoch 丢陈旧写入；dev 护栏；memo 稳定列签名。5 消费方各加一行 reloadDeps。vitest 337 全绿、tsc 0 error。
+          </div>
+        </article>
+
+        <!-- ════════ CARD 5: sqlite-view ════════ -->
+        <article class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="font-serif text-xl">5 · sqlite-view 迁到唯一基座：撤掉整座手抄第二表格栈 + C4 违约</h2>
+            <span class="text-xs px-2 py-1 rounded-full bg-amber-100 text-amber-800 font-medium">Worth exploring — 值得探索</span>
+            <span class="text-xs px-2 py-1 rounded-full bg-slate-100 text-slate-600 mono">in-process</span>
+          </div>
+
+          <div class="mono text-sm text-slate-600 space-y-0.5">
+            apps/gui/src/renderers/sqlite-view/index.tsx（1,239 行）· vs 唯一基座 apps/gui/src/components/VirtualTable/index.tsx
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="bblock p-4">
+              <div class="hdl mb-3">Before · 同一个坑挖两遍</div>
+              <div class="space-y-1 text-xs">
+                <div class="bblock-deep px-3 py-2"><span class="font-medium">VirtualTable（唯一基座）</span><span class="text-slate-300"> 虚拟滚动/表头/筛选/列宽</span></div>
+                <div class="text-center text-slate-400">▲ vs ▼ 各干各的</div>
+                <div class="bblock px-3 py-1.5"><span class="font-medium">sqlite-view 手抄栈</span></div>
+                <div class="grid grid-cols-2 gap-x-1 gap-y-1 pl-3 text-[10px] text-slate-500">
+                  <div class="border border-red-300 px-1.5 py-1 rounded">自建 useReactTable :585</div>
+                  <div class="border border-red-300 px-1.5 py-1 rounded">手抄 translateY 窗口 :945</div>
+                  <div class="border border-red-300 px-1.5 py-1 rounded">RAF 滚轮 :631</div>
+                  <div class="border border-red-300 px-1.5 py-1 rounded">列宽拖拽 :1032</div>
+                  <div class="border border-red-300 px-1.5 py-1 rounded">排序循环 :972</div>
+                  <div class="border border-red-300 px-1.5 py-1 rounded">FilterPopover 13 prop :1013</div>
+                </div>
+                <p class="text-[10px] text-red-600 mt-1">另违反 C4：L455 await import("@tauri-apps/plugin-dialog")</p>
+              </div>
+            </div>
+            <div class="bblock p-4">
+              <div class="hdl mb-3">After · 一个表格栈</div>
+              <div class="space-y-2 text-xs">
+                <div class="bblock px-3 py-2 text-center font-medium">sqlite-view 只留：SQL 面板 + 500 行分页 cache + loadPage</div>
+                <div class="text-center text-slate-400">▼</div>
+                <div class="bblock-deep px-3 py-2 text-center">VirtualTable（唯一基座）——现成虚拟滚动/表头/筛选</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+            <div>
+              <div class="font-medium text-slate-700">Problem</div>
+              <p class="text-slate-600 leading-relaxed">sqlite-view 不调唯一基座，在同一架构位上自抄整座表栈（虚拟窗口、滚轮、列宽、排序、FilterPopover 13-prop 接线），~200 行与 VirtualTable 重复；又因身在 renderers/ 目录，成为唯一把 Tauri dialog 接进渲染器的 C4 违约点。</p>
+            </div>
+            <div>
+              <div class="font-medium text-slate-700">Solution</div>
+              <p class="text-slate-600 leading-relaxed">把 sqlite 页改造成宣渲染器（或收敛到唯一基座上的表格消费方）：只实现 500 行分页 + SQL 面板，把分页/滚动/筛选外包给基座的 loadPage；顺带把文件选择走 pipeline/tool 层的 dialog 插槽。</p>
+            </div>
+          </div>
+
+          <ul class="text-sm text-slate-600 space-y-1">
+            <li class="font-medium">Wins</li>
+            <li>· 删除测试：~200 行重实现消失，复杂度集中在基座一处</li>
+            <li>· C4 违约面归零：唯一基座真“唯一”，多于一份的表格栈成为往事</li>
+            <li>· 杠杆 leverage：sqlite 页白拿基座的滚动/筛选/列宽能力</li>
+          </ul>
+          <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+            ⏳ <b>状态：待实施。</b>迁移方案已定（基座契约就绪：PageLoader 适配 querySqliteTablePaginated + reloadDeps）。阻塞点：当前「自定义 SQL」路径是半成品（execute 后表核心其实不落结果），需要先决策该数据流——自定义 SQL 走内存分页适配器上表，还是维持现状。
+          </div>
+        </article>
+
+        <!-- ════════ CARD 6: lib.rs ════════ -->
+        <article class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="font-serif text-xl">6 · lib.rs 归位：只声明 + 注册，payload→query 映射住进自己的模块</h2>
+            <span class="text-xs px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 font-medium">Strong — 强烈建议</span>
+            <span class="text-xs px-2 py-1 rounded-full bg-slate-100 text-slate-600 mono">in-process</span>
+          </div>
+
+          <div class="mono text-sm text-slate-600 space-y-0.5">
+            apps/gui/src-tauri/src/lib.rs（41 条命令，8 条内联）· 对照 PLAN.md §5.1「只做模块声明 + 注册」· 同文件 app/evtx 相邻目录
+          </div>
+
+          <!-- cross-section -->
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="bblock p-4">
+              <div class="hdl mb-3">Before · lib.rs 膨胀 + 测试抄映射</div>
+              <div class="space-y-1.5 text-xs">
+                <div class="border-l-4 border-red-500 bg-red-50 px-3 py-1.5 rounded-r">lib.rs: store_csv_table / query_csv / clear_csv（:39-77）</div>
+                <div class="border-l-4 border-red-500 bg-red-50 px-3 py-1.5 rounded-r">lib.rs: query_hrlog / fetch_hrlog_detail（:82-110）</div>
+                <div class="border-l-4 border-red-500 bg-red-50 px-3 py-1.5 rounded-r">lib.rs 测试：同一份 payload→query 映射再抄一遍（:328-576）</div>
+                <div class="border-l-4 border-amber-400 bg-amber-50 px-3 py-1.5 rounded-r">lib.rs 漏声明：evtx_format.rs（1,775 行，~60 测试）整模块孤儿不进编译</div>
+                <div class="border-l-4 border-slate-300 bg-slate-50 px-3 py-1.5 rounded-r">store 本层（csv_store / hrlog_store…）——映射逻辑没有家</div>
+              </div>
+            </div>
+            <div class="bblock p-4">
+              <div class="hdl mb-3">After · 分层归位</div>
+              <div class="space-y-1.5 text-xs">
+                <div class="border-l-4 border-slate-300 bg-slate-50 px-3 py-1.5 rounded-r">lib.rs：只 mod + 注册，零业务体</div>
+                <div class="border-l-4 border-emerald-400 bg-emerald-50 px-3 py-1.5 rounded-r">query 编解码（一个纯模块）：payload→SortDir/limit 从 store 或 domain 收编</div>
+                <div class="border-l-4 border-emerald-400 bg-emerald-50 px-3 py-1.5 rounded-r">evtx_format.rs 挂回模块树（或显式废弃），~60 测试重新跑</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+            <div>
+              <div class="font-medium text-slate-700">Problem</div>
+              <p class="text-slate-600 leading-relaxed">PLAN 规定 lib.rs 只做声明与注册，实际 8 条命令内联（含 query_csv 的 limit 策略、query_hrlog 的 clamp），且同一映射在 5 处测试里逐字再抄——映射逻辑无家可归。书册管理两头坏：既塞了业务，又漏声明了整个 evtx_format 模块（1,775 行、约 60 测试从不执行）。</p>
+            </div>
+            <div>
+              <div class="font-medium text-slate-700">Solution</div>
+              <p class="text-slate-600 leading-relaxed">payload→查询映射收进一个纯查询编解码模块（随 store 或 domain 的家），lib.rs 退回只注册；evtx_format 决定挂回模块树或显式删除，别让孤儿代码带着测试躺尸。</p>
+            </div>
+          </div>
+
+          <ul class="text-sm text-slate-600 space-y-1">
+            <li class="font-medium">Wins</li>
+            <li>· 局部性 locality：映射一处实现、一处测试，不再五处互抄</li>
+            <li>· 删除测试：lib.rs 删成薄注册层，复杂性不散落回 store</li>
+            <li>· ~60 条孤儿测试复活，CLI 与 Tauri 共用同一 query 合约</li>
+          </ul>
+        </article>
+
+        <!-- ════════ CARD 7: 类型同步 ════════ -->
+        <article class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="font-serif text-xl">7 · 类型同步收成一条接缝：ts-rs 已漂移，evtx/hrlog/sqlite 别再造镜像</h2>
+            <span class="text-xs px-2 py-1 rounded-full bg-amber-100 text-amber-800 font-medium">Worth exploring — 值得探索</span>
+            <span class="text-xs px-2 py-1 rounded-full bg-slate-100 text-slate-600 mono">local-substitutable</span>
+          </div>
+
+          <div class="mono text-sm text-slate-600 space-y-0.5">
+            apps/gui/src/lib/generated/*.ts（22 个 ts-rs 生成）· apps/gui/src/pipelines/{evtx-analysis,hrlog,sqlite}.ts（手写镜像）·
+            apps/gui/src-tauri/src/application/{evtx_analysis,hrlog_store,sqlite_store}.rs · 触发：`cargo test export_ts_types`
+          </div>
+
+          <div class="bblock p-4 overflow-x-auto">
+            <div class="hdl mb-3">已确认漂移（Rust 事实源 vs TS 镜像）</div>
+            <table class="text-xs w-full text-left">
+              <thead class="text-slate-500 border-b border-slate-200">
+                <tr class="mono"><th class="py-1 pr-3">Rust struct</th><th class="py-1 pr-3">TS 镜像</th><th class="py-1">状态</th></tr>
+              </thead>
+              <tbody class="mono">
+                <tr class="border-b border-slate-100"><td class="py-1.5">HrLogMeta { fname_counts: Vec&lt;(String,String,usize)&gt; }</td><td class="py-1.5">fname_counts: Record&lt;string,number&gt;</td><td class="py-1 text-red-600">形状不匹配</td></tr>
+                <tr class="border-b border-slate-100"><td class="py-1.5">EventSummary.event_time</td><td class="py-1.5">EventSummary.timestamp?</td><td class="py-1 text-red-600">字段改名</td></tr>
+                <tr class="border-b border-slate-100"><td class="py-1.5">SqliteSort / SqliteFilter（已 #[ts(export)]）</td><td class="py-1.5">sqlite.ts 又手写一遍</td><td class="py-1 text-amber-600">双事实源</td></tr>
+                <tr class="border-b border-slate-100"><td class="py-1.5">load_hrlog(report_root, path)</td><td class="py-1.5">loadHrLog(reportRoot) 缺 path</td><td class="py-1 text-red-600">参数错位 + store 从未写入</td></tr>
+                <tr><td class="py-1.5">SearchProgressEvent</td><td class="py-1.5">SearchProgressPayload</td><td class="py-1 text-amber-600">改名重复</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+            <div>
+              <div class="font-medium text-slate-700">Problem</div>
+              <p class="text-slate-600 leading-relaxed">C6 的 ts-rs 约定只对部分管道成立：csv/json/text/reg 引生成类型，evtx/hrlog/sqlite 全手写镜像，且已实漂移（event_time→timestamp 改名、HrLogMeta Record↔元组形状不符）。生成靠 `cargo test export_ts_types` 手工跑，非构建期，漂移无守卫。hrlog 更连带结构断路：load_hrlog 的 store 实例随函数返回被丢弃，query_hrlog 永远读到空。</p>
+            </div>
+            <div>
+              <div class="font-medium text-slate-700">Solution</div>
+              <p class="text-slate-600 leading-relaxed">把类型同步收成一条接缝：evtx / hrlog / sqlite 的返回类型也走 ts-rs 生成（或至少回填 lib/generated），删除手写镜像与死代码；生成挂进构建门禁，漂移即 CI 红。顺带把 load_hrlog 接进托管 store，让 query/detail 不再是空集。</p>
+            </div>
+          </div>
+
+          <ul class="text-sm text-slate-600 space-y-1">
+            <li class="font-medium">Wins</li>
+            <li>· 单一事实源：一个接缝，替代漂移的镜像对（local-substitutable：测试可换 fake 类型）</li>
+            <li>· 干掉手写镜像 ≈ 13 个命令的返回类型不再半猜</li>
+            <li>· locality：改 Rust struct → 重生成 → 编译器对前端全量问责</li>
+          </ul>
+        </article>
+
+        <!-- ════════ CARD 8: 三态 + 树骨架 ════════ -->
+        <article class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="font-serif text-xl">8 · 加载三态收进共享原语；react-arborist 树骨架抽成一体</h2>
+            <span class="text-xs px-2 py-1 rounded-full bg-amber-100 text-amber-800 font-medium">Worth exploring — 值得探索</span>
+            <span class="text-xs px-2 py-1 rounded-full bg-slate-100 text-slate-600 mono">in-process</span>
+          </div>
+
+          <div class="mono text-sm text-slate-600 space-y-0.5">
+            三态：csv-table · json-table · text-view · hrlog-view · reg-view · evtx-view · data.tsx · TauriOverlay（7-8 处 cancelled-fetch）
+            · 树骨架：components/tree-view · components/file-tree-view · reg-view · （计划中 process-tree-view） · hooks/use-tree-dimensions.ts（编入却几乎未用）
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="bblock p-4">
+              <div class="hdl mb-3">Before · 三态 8 份、树 3 份，各自漂移</div>
+              <div class="flex flex-wrap gap-1.5 text-[11px] mb-3">
+                <span class="px-2 py-1 bg-red-50 border border-red-300 rounded">csv fetch</span>
+                <span class="px-2 py-1 bg-red-50 border border-red-300 rounded">json fetch</span>
+                <span class="px-2 py-1 bg-red-50 border border-red-300 rounded">text fetch</span>
+                <span class="px-2 py-1 bg-red-50 border border-red-300 rounded">hrlog fetch</span>
+                <span class="px-2 py-1 bg-red-50 border border-red-300 rounded">reg fetch</span>
+                <span class="px-2 py-1 bg-red-50 border border-red-300 rounded">evtx ×2</span>
+                <span class="px-2 py-1 bg-red-50 border border-red-300 rounded">data.tsx</span>
+                <span class="px-2 py-1 bg-red-50 border border-red-300 rounded">TauriOverlay</span>
+              </div>
+              <div class="flex gap-2 text-[11px]">
+                <span class="px-2 py-1 bg-amber-50 border border-amber-300 rounded">tree-view 尺寸/加载/Error</span>
+                <span class="px-2 py-1 bg-amber-50 border border-amber-300 rounded">file-tree-view 同骨架</span>
+                <span class="px-2 py-1 bg-amber-50 border border-amber-300 rounded">reg-view 第 3 份</span>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-2">已漂移：加载 UI 4 族（spinner+文字 / 骨架卡 / 裸文字 / 遮罩）· spinner 标记 5 处逐字重抄 · FAQ 承诺的 Spinner/ErrorBanner/EmptyTip 不存在。</p>
+            </div>
+            <div class="bblock p-4">
+              <div class="hdl mb-3">After · 一份把三态 + 树骨架</div>
+              <div class="space-y-2 text-sm">
+                <div class="bblock-deep px-3 py-2 text-xs"><span class="font-medium">useAsyncData()</span> · <span class="text-slate-300">cancel 语义 · 三态类型 · 重载</span></div>
+                <div class="bblock-deep px-3 py-2 text-xs"><span class="font-medium">&lt;Spinner /&gt; &lt;ErrorBanner /&gt; &lt;EmptyTip /&gt;</span></div>
+                <div class="bblock-deep px-3 py-2 text-xs"><span class="font-medium">TreeShell</span> · <span class="text-slate-300">测容器（用 use-tree-dimensions）· 加载/错误 · Arborist 骨架 + chevron 节点</span></div>
+                <p class="text-xs text-slate-500">渲染器只 `const {data,error,loading} = useAsyncData(loader)` + 一个共享原语；树只剩数据与两栏逻辑。</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+            <div>
+              <div class="font-medium text-slate-700">Problem</div>
+              <p class="text-slate-600 leading-relaxed">同一 20 行 cancelled-fetch 分布在 7-8 处且已漂移（guard 写法、错误文案、清理方式各不相同）；FAQ 声称的共享 Spinner/ErrorBanner/EmptyTip 在 src/ 中零匹配。三棵 react-arborist 树各自内联测容器/加载/错误/节点骨架，而专属的 use-tree-dimensions hook 只有一个消费者用。</p>
+            </div>
+            <div>
+              <div class="font-medium text-slate-700">Solution</div>
+              <p class="text-slate-600 leading-relaxed">抽出具备取消与三态语义的 useAsyncData + Spinner/ErrorBanner/EmptyTip；树侧收敛成 TreeShell（含测容器与 Arborist 骨架），各种树只传数据与渲染。</p>
+            </div>
+          </div>
+
+          <ul class="text-sm text-slate-600 space-y-1">
+            <li class="font-medium">Wins</li>
+            <li>· 局部性 locality：错误文案、取消语义一处定，不再 8 处各自漂移</li>
+            <li>· 删除测试：8 份 fetch 化为一处实现 + 一处测试</li>
+            <li>· 树骨架三份 → 一份 TreeShell，第五计划树白拿</li>
+          </ul>
+        </article>
+
+      </section>
+
+      <!-- ════════════ TOP RECOMMENDATION ════════════ -->
+      <section id="top-recommendation" class="pt-4">
+        <div class="bblock-deep p-6 space-y-4">
+          <div class="font-serif text-xl">首选：第 4 项 — 把 identity 恒等式编码进接口 <span class="text-emerald-300 text-base">（✅ 已落地）</span></div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            它曾是全部后续深化的<b>闸门</b>：最高的开发期摩擦、最小的修复面，且共享表格适配器（第 2 项）与 sqlite 迁移（第 5 项）都要踩着稳定的 loadPage 身份才能安全落地。本轮已把这条只活在消费方注释里的约束交回接口本身——重载改由 <span class="mono text-slate-100">reloadDeps</span> / <span class="mono text-slate-100">reload()</span> / 内部状态三路显式信号驱动，并顺带消除了滚动时 O(rows)/帧的重扫。
+            <span class="text-slate-300">下一步：<a class="text-emerald-300 underline" href="#candidates">第 2 项</a>（表格胶水收敛，同根已清）与<a class="text-amber-300 underline" href="#candidates">第 5 项</a>（sqlite 迁移，需先拍板自定义 SQL 数据流）。</span>
+          </p>
+        </div>
+      </section>
+
+    </main>
+  </body>
+</html>

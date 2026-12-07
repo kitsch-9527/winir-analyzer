@@ -1,0 +1,335 @@
+{
+  "_comment": "SQLite 值解码判定链的三端共用清单：Rust 与前端 vitest 都吃它。改期望值前先读 docs/adr/0005。注意 JSON/字符串样例必须长于 8 字节——恰好 4/8 字节会被「长度优先」读成整数。",
+  "version": 1,
+  "cases": [
+    {
+      "input": {
+        "kind": "null"
+      },
+      "expect": {
+        "storage": "null",
+        "form": "null",
+        "display": "",
+        "hints": [],
+        "byte_len": 0,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "integer",
+        "n": 42
+      },
+      "expect": {
+        "storage": "integer",
+        "form": "integer",
+        "display": "42",
+        "hints": [],
+        "byte_len": 0,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "real",
+        "f": 3.5
+      },
+      "expect": {
+        "storage": "real",
+        "form": "real",
+        "display": "3.5",
+        "hints": [],
+        "byte_len": 0,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "text",
+        "s": "hello"
+      },
+      "expect": {
+        "storage": "text",
+        "form": "text",
+        "display": "hello",
+        "hints": [],
+        "byte_len": 0,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": ""
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "empty",
+        "display": "",
+        "hints": [],
+        "byte_len": 0,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": "00"
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "empty",
+        "display": "(空)",
+        "hints": [],
+        "byte_len": 1,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": "0000"
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "empty",
+        "display": "(空)",
+        "hints": [],
+        "byte_len": 2,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": "01000000"
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "u32",
+        "display": "1",
+        "hints": [
+          "bool"
+        ],
+        "byte_len": 4,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": "3d0d0000"
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "u32",
+        "display": "3389",
+        "hints": [],
+        "byte_len": 4,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": "5a000000"
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "u32",
+        "display": "90",
+        "hints": [],
+        "byte_len": 4,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": "41000000"
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "u32",
+        "display": "65",
+        "hints": [],
+        "byte_len": 4,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": "d84b9e6a"
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "u32",
+        "display": "1789612760",
+        "hints": [
+          "unix-seconds"
+        ],
+        "byte_len": 4,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": "3200000000000000"
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "u64",
+        "display": "50",
+        "hints": [],
+        "byte_len": 8,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": "0000000000000000"
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "u64",
+        "display": "0",
+        "hints": [],
+        "byte_len": 8,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": "da9fac6a00000000"
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "u64",
+        "display": "1789612698",
+        "hints": [
+          "unix-seconds"
+        ],
+        "byte_len": 8,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": "70589b3c4e46dd01"
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "u64",
+        "display": "134340865729190000",
+        "hints": [
+          "filetime"
+        ],
+        "byte_len": 8,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": "424a303330353639363800"
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "nul-text",
+        "display": "BJ03056968",
+        "hints": [],
+        "byte_len": 11,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": "7b226162223a317d00"
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "json",
+        "display": "{\"ab\":1}",
+        "hints": [],
+        "byte_len": 9,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": "7b0a20202261223a20310a7d00"
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "json",
+        "display": "{\"a\":1}",
+        "hints": [],
+        "byte_len": 13,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": "0100000000"
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "nul-text",
+        "display": "\\x01",
+        "hints": [],
+        "byte_len": 5,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": "00010203ff"
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "hexdump",
+        "display": "二进制 (5 字节)",
+        "hints": [],
+        "byte_len": 5,
+        "raw_truncated": false
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "hexdump",
+        "display": "二进制 (300 字节)",
+        "hints": [],
+        "byte_len": 300,
+        "raw_truncated": true
+      }
+    },
+    {
+      "input": {
+        "kind": "blob",
+        "hex": "68656c6c6f20776f726c64"
+      },
+      "expect": {
+        "storage": "blob",
+        "form": "text",
+        "display": "hello world",
+        "hints": [],
+        "byte_len": 11,
+        "raw_truncated": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+Windows Registry Editor Version 5.00
+
+[HKEY_CURRENT_USER\Software\HotechFixture]
+"Version"="1.0.0"
+"InstallTime"=hex(b):00,20,5b,0e,18,eb,dc,01
+
+[HKEY_CURRENT_USER\Software\HotechFixture\SubKey1]
+"Enabled"=dword:00000001
+"Path"="C:\\Program Files\\Hotech"
+
+[HKEY_CURRENT_USER\Software\HotechFixture\SubKey2]
+"Count"=dword:0000002a

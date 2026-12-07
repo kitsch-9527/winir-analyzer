@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EVTX 事件查看器 v2 · 完整样式稿</title>
+<style>
+  :root {
+    --primary: #2563eb; --primary-soft: #eff6ff; --primary-line: #bfdbfe;
+    --ink: #111827; --ink-2: #4b5563; --ink-3: #9ca3af;
+    --line: #e5e7eb; --line-soft: #f3f4f6; --bg-soft: #f9fafb;
+    --crit: #d93025; --err: #ea4335; --warn: #f9ab00; --info: #4285f4; --verbose: #9aa0a6;
+    --chip-red-bg: #fee2e2; --chip-red-fg: #b91c1c;
+    --chip-blue-bg: #dbeafe; --chip-blue-fg: #1d4ed8;
+    --chip-amber-bg: #fef3c7; --chip-amber-fg: #92400e;
+    --chip-gray-bg: #f3f4f6; --chip-gray-fg: #4b5563;
+    --dark-bg: #0d1117; --dark-line: #21262d; --dark-gutter: #484f58; --dark-ink: #c9d1d9;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    background: #eceff3; color: var(--ink); margin: 0;
+    padding: 28px clamp(16px, 4vw, 56px) 90px; font-size: 14px; line-height: 1.6;
+  }
+  .page-head h1 { font-size: 22px; margin: 0 0 4px; }
+  .page-head .meta { color: var(--ink-2); font-size: 13px; }
+  .page-head .meta a { color: var(--primary); text-decoration: none; }
+  .page-head .meta a:hover { text-decoration: underline; }
+  .board-title { font-size: 16px; font-weight: 700; margin: 44px 0 4px; display: flex; align-items: center; gap: 8px; }
+  .board-title .tag { font-size: 11px; font-weight: 600; color: var(--primary); background: var(--primary-soft); border: 1px solid var(--primary-line); border-radius: 999px; padding: 1px 10px; }
+  .board-note { color: var(--ink-2); font-size: 13px; margin: 0 0 10px; }
+  .board-note b { color: var(--ink); }
+
+  /* ── 画板框架 ── */
+  .frame {
+    background: #fff; border: 1px solid #d7dde5; border-radius: 12px; overflow: hidden;
+    box-shadow: 0 2px 10px rgba(17, 24, 39, .07); position: relative;
+  }
+  .frame-pad { padding: 0; }
+  .legend { margin: 8px 2px 0; color: var(--ink-3); font-size: 12px; }
+  .legend span { margin-right: 14px; white-space: nowrap; }
+  .legend b { color: var(--ink-2); font-weight: 600; }
+
+  /* ── 工具栏 ── */
+  .tb { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--bg-soft); }
+  .tb .logo { font-weight: 700; font-size: 13px; }
+  .badge-file { background: var(--primary-soft); color: var(--primary); font-size: 12px; font-weight: 600; border-radius: 6px; padding: 2px 9px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; background: #fff; }
+  .seg > span { padding: 3.5px 11px; font-size: 12px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 5px; }
+  .seg > span + span { border-left: 1px solid var(--line); }
+  .seg > .on { background: var(--primary); color: #fff; font-weight: 600; }
+  .search { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: #fff; border-radius: 7px; padding: 3.5px 9px; width: 250px; color: var(--ink-3); font-size: 12px; }
+  .seg2 { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; font-size: 11px; }
+  .seg2 span { padding: 1px 9px; color: var(--ink-3); }
+  .seg2 .on { background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+  .btn { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: #fff; border-radius: 7px; padding: 3.5px 11px; font-size: 12px; color: var(--ink-2); cursor: pointer; user-select: none; }
+  .btn:hover { background: var(--line-soft); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+  .btn .n { color: var(--primary); font-weight: 700; }
+  .btn.primary .n, .seg .on .n { color: #fff; }
+  .count { margin-left: auto; color: var(--ink-2); font-size: 12px; }
+  .count b { color: var(--ink); font-weight: 600; }
+
+  /* ── chips ── */
+  .chips { display: flex; align-items: center; gap: 7px; padding: 6px 14px; border-bottom: 1px solid var(--line); background: #fbfcfe; }
+  .chips .lbl { color: var(--ink-3); font-size: 12px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 500; }
+  .chip .x { opacity: .5; font-weight: 700; cursor: pointer; }
+  .chip.red { background: var(--chip-red-bg); color: var(--chip-red-fg); }
+  .chip.amber { background: var(--chip-amber-bg); color: var(--chip-amber-fg); }
+  .chip.gray { background: var(--chip-gray-bg); color: var(--chip-gray-fg); }
+  .chip.clear { border: 1px dashed var(--line); color: var(--ink-3); font-weight: 400; cursor: pointer; }
+
+  /* ── 事件表 ── */
+  .t { width: 100%; border-collapse: collapse; font-size: 12.5px; table-layout: fixed; }
+  .t th { background: var(--bg-soft); color: var(--ink-2); font-weight: 600; text-align: left; padding: 5px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .t td { padding: 5px 10px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 30px; }
+  .t tr.is-selected td { background: var(--primary-soft); }
+  .t tr:hover td { background: #f4f8ff; }
+  .t .num { font-variant-numeric: tabular-nums; }
+  .dot { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; color: #fff; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; vertical-align: -3px; }
+  .dot.crit { background: var(--crit); } .dot.err { background: var(--err); } .dot.warn { background: var(--warn); } .dot.info { background: var(--info); } .dot.verbose { background: var(--verbose); }
+  .lvl-err { color: #dc2626; } .lvl-warn { color: #b45309; } .lvl-info { color: var(--primary); }
+
+  /* ── 详情面板 ── */
+  .detail { border-top: 1px solid var(--line); position: relative; }
+  .drag { height: 8px; margin-top: -4px; position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: center; cursor: row-resize; z-index: 5; }
+  .drag i { width: 46px; height: 4px; border-radius: 3px; background: #cdd5df; transition: background .15s; }
+  .drag:hover i, .drag.on i { background: var(--primary); }
+  .dtabs { display: flex; align-items: center; gap: 2px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--bg-soft); }
+  .dtab { padding: 6px 13px; font-size: 12.5px; color: var(--ink-2); border-bottom: 2px solid transparent; cursor: pointer; user-select: none; }
+  .dtab.on { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+  .subseg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: 11.5px; margin-left: 12px; background: #fff; }
+  .subseg span { padding: 2px 10px; color: var(--ink-3); cursor: pointer; user-select: none; }
+  .subseg span + span { border-left: 1px solid var(--line); }
+  .subseg .on { background: var(--line-soft); color: var(--ink); font-weight: 600; }
+  .dtabs .rec { margin-left: auto; color: var(--ink-3); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .dbody { overflow: auto; position: relative; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 16px; font-size: 12.5px; padding: 10px 16px 2px; }
+  .kv .k { color: var(--ink-3); text-align: right; white-space: nowrap; }
+  .kv .v b { font-weight: 600; }
+  .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; }
+  .desc-wrap { margin: 8px 16px; position: relative; }
+  .desc { background: var(--bg-soft); border: 1px solid var(--line-soft); border-radius: 8px; padding: 10px 44px 10px 13px; font-size: 13px; line-height: 1.75; white-space: pre-wrap; word-break: break-all; }
+  .copy { position: absolute; top: 7px; right: 8px; border: 1px solid var(--line); background: #fff; border-radius: 6px; font-size: 11px; color: var(--ink-2); padding: 1.5px 8px; cursor: pointer; }
+  .copy:hover { background: var(--line-soft); }
+  .sect-label { font-size: 11.5px; font-weight: 700; color: var(--ink-2); padding: 2px 16px 4px; display: flex; gap: 10px; align-items: baseline; }
+  .sect-label .hint { font-weight: 400; color: var(--ink-3); font-size: 11px; }
+  .dtable { margin: 0 16px 12px; width: calc(100% - 32px); border-collapse: collapse; font-size: 12.5px; }
+  .dtable th { background: var(--bg-soft); color: var(--ink-2); font-weight: 600; text-align: left; border: 1px solid var(--line-soft); padding: 4px 12px; width: 210px; }
+  .dtable td { border: 1px solid var(--line-soft); padding: 4px 12px; word-break: break-all; cursor: copy; }
+  .dtable td:hover { background: #f4f8ff; }
+  .grp-h { font-size: 11px; font-weight: 700; color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; padding: 10px 16px 4px; border-top: 1px dashed var(--line-soft); margin-top: 4px; }
+  .grp-h:first-child { border-top: none; margin-top: 0; }
+
+  /* ── XML 暗色视图 ── */
+  .xml { background: var(--dark-bg); color: var(--dark-ink); margin: 8px 16px 14px; border-radius: 8px; overflow: hidden; }
+  .xml-bar { display: flex; align-items: center; padding: 5px 12px; background: #161b22; color: #8b949e; font-size: 11.5px; }
+  .xml-bar .btn2 { margin-left: auto; border: 1px solid #30363d; border-radius: 5px; padding: 1px 10px; color: #c9d1d9; font-size: 11px; cursor: pointer; }
+  .xml-body { display: grid; grid-template-columns: auto 1fr; font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; line-height: 1.65; padding: 8px 0; }
+  .xml-ln { text-align: right; padding: 0 10px; color: var(--dark-gutter); user-select: none; border-right: 1px solid var(--dark-line); }
+  .xml-code { padding: 0 14px; white-space: pre; overflow-x: auto; }
+  .tg { color: #7ee787; } .at { color: #79c0ff; } .st { color: #a5d6ff; } .cm { color: #8b949e; font-style: italic; }
+
+  /* ── 对话框（画板内 overlay + 独立展示） ── */
+  .overlay { position: absolute; inset: 0; background: rgba(15, 23, 42, .45); display: none; align-items: flex-start; justify-content: center; z-index: 40; padding-top: 34px; }
+  .overlay.open { display: flex; }
+  .dlg { background: #fff; border-radius: 12px; box-shadow: 0 18px 50px rgba(0,0,0,.28); width: 480px; font-size: 12.5px; overflow: hidden; }
+  .dlg-head { display: flex; align-items: center; gap: 8px; padding: 11px 16px; border-bottom: 1px solid var(--line-soft); font-weight: 700; font-size: 13px; }
+  .dlg-head .f { color: var(--ink-3); font-weight: 400; font-size: 11.5px; }
+  .dlg-head .x { margin-left: auto; color: var(--ink-3); cursor: pointer; font-size: 15px; line-height: 1; padding: 2px 4px; border-radius: 5px; }
+  .dlg-head .x:hover { background: var(--line-soft); color: var(--ink); }
+  .dlg-tabs { display: flex; padding: 8px 16px 0; gap: 3px; }
+  .dlg-tab { padding: 4px 14px; border: 1px solid var(--line); border-bottom: none; border-radius: 7px 7px 0 0; background: var(--bg-soft); color: var(--ink-3); font-size: 12.5px; }
+  .dlg-tab.on { background: #fff; color: var(--ink); font-weight: 600; position: relative; top: 1px; }
+  .dlg-tab.dis { opacity: .45; cursor: not-allowed; }
+  .dlg-body { padding: 13px 18px 4px; display: flex; flex-direction: column; gap: 9px; }
+  .drow { display: flex; align-items: center; gap: 10px; }
+  .drow .lbl { width: 72px; color: var(--ink-2); text-align: justify; text-align-last: justify; flex-shrink: 0; }
+  .sel { border: 1px solid var(--line); border-radius: 7px; padding: 3.5px 10px; flex: 1; display: flex; justify-content: space-between; align-items: center; color: var(--ink); background: #fff; }
+  .sel.placeholder { color: var(--ink-3); }
+  .sel i { font-style: normal; color: var(--ink-3); font-size: 10px; }
+  .checks { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px 8px; flex: 1; }
+  .ck { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+  .ck input { appearance: none; width: 13px; height: 13px; border: 1px solid #cbd5e1; border-radius: 4px; margin: 0; cursor: pointer; display: grid; place-content: center; }
+  .ck input:checked { background: var(--primary); border-color: var(--primary); }
+  .ck input:checked::after { content: "✓"; color: #fff; font-size: 9px; font-weight: 700; }
+  .txt { border: 1px solid var(--line); border-radius: 7px; padding: 3.5px 10px; flex: 1; color: var(--ink); font-family: Consolas, monospace; font-size: 12px; background: #fff; }
+  .hint { color: var(--ink-3); font-size: 11px; line-height: 1.55; margin-top: 3px; }
+  .err-hint { color: #dc2626; font-size: 11px; margin-top: 3px; display: none; }
+  .dlg-foot { display: flex; align-items: center; padding: 12px 18px 15px; gap: 8px; }
+  .dlg-foot .sp { flex: 1; }
+
+  /* ── 预设菜单 ── */
+  .pop-wrap { position: relative; display: inline-block; }
+  .pop { position: absolute; top: calc(100% + 6px); left: 0; background: #fff; border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 10px 30px rgba(0,0,0,.14); padding: 5px; width: 280px; z-index: 30; display: none; }
+  .pop.open { display: block; }
+  .pop-item { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 6px; font-size: 12.5px; color: var(--ink-2); cursor: pointer; }
+  .pop-item:hover { background: var(--primary-soft); color: var(--primary); }
+  .pop-item .arr { margin-left: auto; color: var(--ink-3); font-size: 11px; }
+
+  /* ── 状态合集 ── */
+  .states { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .state-card { background: #fff; border: 1px solid #d7dde5; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 10px rgba(17,24,39,.07); }
+  .state-card h4 { margin: 0; padding: 8px 14px; font-size: 12.5px; color: var(--ink-2); background: var(--bg-soft); border-bottom: 1px solid var(--line); font-weight: 600; }
+  .empty-panel { height: 120px; display: flex; align-items: center; justify-content: center; color: var(--ink-3); font-size: 12.5px; flex-direction: column; gap: 6px; }
+  .empty-panel .ic { font-size: 20px; opacity: .5; }
+  .collapse-demo .dtabs { border-top: 2px solid var(--primary); }
+  .empty-table { padding: 40px 0; text-align: center; color: var(--ink-3); font-size: 12.5px; }
+  .empty-table b { color: var(--ink-2); display: block; font-size: 13px; margin-bottom: 4px; }
+  .degrade { margin: 12px 16px; border: 1px dashed #fcd34d; background: #fffbeb; color: #92400e; border-radius: 8px; padding: 9px 12px; font-size: 12px; line-height: 1.6; }
+
+  /* ── tokens ── */
+  .tokens { display: flex; flex-wrap: wrap; gap: 10px 22px; background: #fff; border: 1px solid #d7dde5; border-radius: 12px; padding: 14px 18px; font-size: 12px; }
+  .tok { display: flex; align-items: center; gap: 7px; color: var(--ink-2); }
+  .sw { width: 15px; height: 15px; border-radius: 4px; border: 1px solid rgba(0,0,0,.12); }
+
+  .stat-note { padding: 34px; text-align: center; color: var(--ink-3); font-size: 13px; background: repeating-linear-gradient(45deg, #fafbfc, #fafbfc 10px, #f4f6f8 10px, #f4f6f8 20px); }
+</style>
+</head>
+<body>
+
+<div class="page-head">
+  <h1>EVTX 事件查看器 v2 · 完整样式稿</h1>
+  <div class="meta">2026-10-04 · 对应设计文档 <a href="evtx-event-viewer-v2-design.html">docs/evtx-event-viewer-v2-design.html</a> · 数据取自实拍（Setup.evtx · 事件 8198 许可激活失败）</div>
+  <div class="meta" style="margin-top:4px">🖱 可交互：画板 1 的「筛选 / ⚡ 预设 / 详情页签 / 友好⇄XML / 收起 / 拖拽分隔条 / 复位」均可操作，其余为静态展示。</div>
+</div>
+
+<!-- ═══════════ 设计 token ═══════════ -->
+<h2 class="board-title">设计 token <span class="tag">全局</span></h2>
+<div class="tokens">
+  <span class="tok"><span class="sw" style="background:#2563eb"></span>primary #2563eb</span>
+  <span class="tok"><span class="sw" style="background:#eff6ff"></span>primary-soft #eff6ff</span>
+  <span class="tok"><span class="sw" style="background:#d93025"></span>级别·关键 #d93025</span>
+  <span class="tok"><span class="sw" style="background:#ea4335"></span>级别·错误 #ea4335</span>
+  <span class="tok"><span class="sw" style="background:#f9ab00"></span>级别·警告 #f9ab00</span>
+  <span class="tok"><span class="sw" style="background:#4285f4"></span>级别·信息 #4285f4</span>
+  <span class="tok"><span class="sw" style="background:#9aa0a6"></span>级别·详细 #9aa0a6</span>
+  <span class="tok"><span class="sw" style="background:#0d1117"></span>代码底 #0d1117</span>
+  <span class="tok">正文 12.5px / 描述 13px / 行高 1.75</span>
+  <span class="tok">时间·ID 用 tabular-nums</span>
+  <span class="tok">圆角 6~8px / 表格行高 30px</span>
+</div>
+
+<!-- ═══════════ 画板 1：主界面 ═══════════ -->
+<h2 class="board-title">画板 1 · 主界面（事件列表 + 详情「常规」） <span class="tag">可交互</span></h2>
+<p class="board-note">筛选激活态：工具栏「筛选 ·2」+ chips 行；详情面板默认 <b>280px</b>（样式稿演示值，实现默认 240px），上缘<b>拖拽分隔条</b>可调高。</p>
+
+<div class="frame" id="frameA">
+  <!-- 工具栏 -->
+  <div class="tb">
+    <span class="logo">📋 事件查看器</span>
+    <span class="badge-file">Setup.evtx</span>
+    <span class="seg"><span class="on">☰ 事件列表</span><span>📊 统计</span></span>
+    <span class="search">🔍 全文搜索：来源 / 事件 ID / 类别 / 描述</span>
+    <span class="seg2"><span class="on">OR</span><span>AND</span></span>
+    <span class="btn" id="btnFilter" style="border-color:var(--primary-line);color:var(--primary)">⛭ 筛选 <span class="n">·2</span></span>
+    <span class="pop-wrap">
+      <span class="btn" id="btnPreset">⚡ 预设 ▾</span>
+      <span class="pop" id="popPreset">
+        <span class="pop-item">🔴 系统错误（Kernel-Power 41 + 6008）<span class="arr">↵</span></span>
+        <span class="pop-item">🔐 登录失败（4625）<span class="arr">↵</span></span>
+        <span class="pop-item">🦠 Sysmon 告警<span class="arr">↵</span></span>
+        <span class="pop-item">📦 服务安装（7045）<span class="arr">↵</span></span>
+        <span class="pop-item">👤 帐户操作（4720~4726）<span class="arr">↵</span></span>
+      </span>
+    </span>
+    <span class="count">筛选结果 <b>1,872</b> / 共 <b>163,844</b> 条</span>
+    <span class="btn">🔄 重新分析</span>
+  </div>
+
+  <!-- chips -->
+  <div class="chips">
+    <span class="lbl">已启用筛选：</span>
+    <span class="chip red">级别: 错误+警告 <span class="x">✕</span></span>
+    <span class="chip amber">时间: 过去 24 小时 <span class="x">✕</span></span>
+    <span class="chip clear">清除全部</span>
+  </div>
+
+  <!-- 表格 -->
+  <table class="t">
+    <colgroup><col style="width:44px"><col style="width:66px"><col style="width:182px"><col style="width:250px"><col style="width:86px"><col></colgroup>
+    <thead><tr><th></th><th>级别 ⇅</th><th>时间 ⇅</th><th>Provider ⇅</th><th>EventID ⇅</th><th>类别 ⇅</th></tr></thead>
+    <tbody>
+      <tr><td><span class="dot err">✕</span></td><td class="lvl-err">错误</td><td class="num">2026-07-21 13:55:44.823261</td><td>Microsoft-Windows-Security-SPP</td><td class="num">8198</td><td>0</td></tr>
+      <tr class="is-selected"><td><span class="dot err">✕</span></td><td class="lvl-err">错误</td><td class="num">2026-07-21 13:55:44.729691</td><td>Microsoft-Windows-Security-SPP</td><td class="num">1003</td><td>0</td></tr>
+      <tr><td><span class="dot warn">⚠</span></td><td class="lvl-warn">警告</td><td class="num">2026-07-21 13:55:43.265402</td><td>Microsoft-Windows-Security-SPP</td><td class="num">8233</td><td>0</td></tr>
+      <tr><td><span class="dot info">i</span></td><td class="lvl-info">信息</td><td class="num">2026-07-21 13:55:41.456172</td><td>Microsoft-Windows-Security-SPP</td><td class="num">16394</td><td>0</td></tr>
+      <tr><td><span class="dot info">i</span></td><td class="lvl-info">信息</td><td class="num">2026-07-21 13:51:16.800545</td><td>Edge</td><td class="num">256</td><td>1</td></tr>
+      <tr><td><span class="dot info">i</span></td><td class="lvl-info">信息</td><td class="num">2026-07-21 13:50:58.141668</td><td>edgeupdate</td><td class="num">0</td><td>0</td></tr>
+      <tr><td><span class="dot info">i</span></td><td class="lvl-info">信息</td><td class="num">2026-07-21 13:45:02.256600</td><td>Microsoft-Windows-Security-SPP</td><td class="num">16384</td><td>0</td></tr>
+      <tr><td><span class="dot info">i</span></td><td class="lvl-info">信息</td><td class="num">2026-07-21 13:44:30.219965</td><td>Microsoft-Windows-Security-SPP</td><td class="num">16394</td><td>0</td></tr>
+      <tr><td><span class="dot info">i</span></td><td class="lvl-info">信息</td><td class="num">2026-07-21 13:31:43.764696</td><td>Microsoft-Windows-Security-SPP</td><td class="num">16384</td><td>0</td></tr>
+      <tr><td><span class="dot info">i</span></td><td class="lvl-info">信息</td><td class="num">2026-07-21 13:31:13.396752</td><td>Microsoft-Windows-Security-SPP</td><td class="num">16394</td><td>0</td></tr>
+    </tbody>
+  </table>
+
+  <!-- 详情面板 -->
+  <div class="detail" id="detailPanel" style="height:280px">
+    <div class="drag" id="dragHandle" title="拖拽调高 · 双击复位"><i></i></div>
+    <div class="dtabs">
+      <span class="dtab on" data-tab="general">◧ 常规</span>
+      <span class="dtab" data-tab="detail">⚙ 详细信息</span>
+      <span class="subseg" id="subSeg" style="display:none">
+        <span class="on" data-sub="friendly">友好视图</span><span data-sub="xml">XML 视图</span>
+      </span>
+      <span class="rec">Record ID 748238 · Application</span>
+      <span class="btn" id="btnCollapse" style="padding:2px 9px;font-size:11.5px">▴ 收起</span>
+    </div>
+
+    <!-- 常规 -->
+    <div class="dbody" data-body="general" style="height:calc(100% - 33px)">
+      <div class="kv">
+        <span class="k">来源</span><span class="v"><b>Microsoft-Windows-Security-SPP</b> &nbsp;·&nbsp; 事件 ID: <b>8198</b> &nbsp;·&nbsp; 级别: <span class="lvl-err" style="font-weight:600">错误</span></span>
+        <span class="k">时间</span><span class="v num">2026-07-21 13:55:44.823261 &nbsp;·&nbsp; 计算机: DESKTOP-ABC123 &nbsp;·&nbsp; 用户: SYSTEM &nbsp;·&nbsp; 任务类别: 0</span>
+      </div>
+      <div class="desc-wrap">
+        <div class="desc">许可激活(sppsvc.exe)失败，返回以下错误代码: hr=0x8007007B
+命令行参数: RuleId=eeba1977-569e-4571-b639-7623d8bfec0;Action=AutoActivate;AppId=55c92734-d682-4d71-983e-d6ec3f16059f;SkuId=e0c42288-980c-4788-a014-c080d2e1926e;NotificationInterval=1440;Trigger=NetworkAvailable</div>
+        <span class="copy" data-copy="desc">⧉ 复制</span>
+      </div>
+      <div class="sect-label">EventData <span class="hint">点击值即可复制</span></div>
+      <table class="dtable">
+        <tr><th>RuleId</th><td class="mono">eeba1977-569e-4571-b639-7623d8bfec0</td></tr>
+        <tr><th>Action</th><td>AutoActivate</td></tr>
+        <tr><th>AppId</th><td class="mono">55c92734-d682-4d71-983e-d6ec3f16059f</td></tr>
+        <tr><th>SkuId</th><td class="mono">e0c42288-980c-4788-a014-c080d2e1926e</td></tr>
+        <tr><th>NotificationInterval</th><td class="num">1440</td></tr>
+        <tr><th>Trigger</th><td>NetworkAvailable</td></tr>
+      </table>
+    </div>
+
+    <!-- 详细信息 · 友好视图 -->
+    <div class="dbody" data-body="friendly" style="height:calc(100% - 33px);display:none">
+      <div class="grp-h">事件详情</div>
+      <div class="kv" style="padding-top:2px">
+        <span class="k">事件 ID</span><span class="v num">8198</span>
+        <span class="k">级别</span><span class="v"><span class="lvl-err">错误</span> <span style="color:var(--ink-3)">(Level 2)</span></span>
+        <span class="k">时间</span><span class="v num">2026-07-21 13:55:44.823261</span>
+        <span class="k">任务类别</span><span class="v num">0</span>
+        <span class="k">关键字</span><span class="v">经典 <span style="color:var(--ink-3)">(0x80000000000000)</span></span>
+        <span class="k">操作码</span><span class="v">无</span>
+      </div>
+      <div class="grp-h">系统</div>
+      <div class="kv" style="padding-top:2px">
+        <span class="k">进程 ID</span><span class="v mono">0xb6c (2924)</span>
+        <span class="k">线程 ID</span><span class="v mono">0x138c (5004)</span>
+        <span class="k">计算机</span><span class="v">DESKTOP-ABC123</span>
+        <span class="k">日志</span><span class="v">Application</span>
+        <span class="k">提供程序</span><span class="v">Microsoft-Windows-Security-SPP</span>
+        <span class="k">提供程序 GUID</span><span class="v mono">{e23b4ea6-0f4c-42d5-9a5d-1d2c8e3b6f21}</span>
+      </div>
+      <div class="grp-h">事件数据</div>
+      <table class="dtable">
+        <tr><th>RuleId</th><td class="mono">eeba1977-569e-4571-b639-7623d8bfec0</td></tr>
+        <tr><th>Action</th><td>AutoActivate</td></tr>
+        <tr><th>AppId</th><td class="mono">55c92734-d682-4d71-983e-d6ec3f16059f</td></tr>
+        <tr><th>SkuId</th><td class="mono">e0c42288-980c-4788-a014-c080d2e1926e</td></tr>
+      </table>
+    </div>
+
+    <!-- 详细信息 · XML 视图 -->
+    <div class="dbody" data-body="xml" style="height:calc(100% - 33px);display:none">
+      <div class="xml">
+        <div class="xml-bar">raw_xml · 18 行<span class="btn2" data-copy="xml">⧉ 复制</span></div>
+        <div class="xml-body">
+          <div class="xml-ln">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11<br>12<br>13<br>14<br>15<br>16<br>17<br>18</div>
+          <div class="xml-code"><span class="tx">&lt;</span><span class="tg">Event</span> <span class="at">xmlns</span><span class="tx">=</span><span class="st">"http://schemas.microsoft.com/win/2004/08/events/event"</span><span class="tx">&gt;</span>
+  <span class="tx">&lt;</span><span class="tg">System</span><span class="tx">&gt;</span>
+    <span class="tx">&lt;</span><span class="tg">Provider</span> <span class="at">Name</span><span class="tx">=</span><span class="st">"Microsoft-Windows-Security-SPP"</span> <span class="at">Guid</span><span class="tx">=</span><span class="st">"{e23b4ea6-0f4c-42d5-9a5d-1d2c8e3b6f21}"</span><span class="tx">/&gt;</span>
+    <span class="tx">&lt;</span><span class="tg">EventID</span><span class="tx">&gt;</span>8198<span class="tx">&lt;/</span><span class="tg">EventID</span><span class="tx">&gt;</span>
+    <span class="tx">&lt;</span><span class="tg">Version</span><span class="tx">&gt;</span>0<span class="tx">&lt;/</span><span class="tg">Version</span><span class="tx">&gt;</span>
+    <span class="tx">&lt;</span><span class="tg">Level</span><span class="tx">&gt;</span>2<span class="tx">&lt;/</span><span class="tg">Level</span><span class="tx">&gt;</span>
+    <span class="tx">&lt;</span><span class="tg">Task</span><span class="tx">&gt;</span>0<span class="tx">&lt;/</span><span class="tg">Task</span><span class="tx">&gt;</span>
+    <span class="tx">&lt;</span><span class="tg">Keywords</span><span class="tx">&gt;</span>0x80000000000000<span class="tx">&lt;/</span><span class="tg">Keywords</span><span class="tx">&gt;</span>
+    <span class="tx">&lt;</span><span class="tg">TimeCreated</span> <span class="at">SystemTime</span><span class="tx">=</span><span class="st">"2026-07-21T05:55:44.823261Z"</span><span class="tx">/&gt;</span>
+    <span class="tx">&lt;</span><span class="tg">EventRecordID</span><span class="tx">&gt;</span>748238<span class="tx">&lt;/</span><span class="tg">EventRecordID</span><span class="tx">&gt;</span>
+    <span class="tx">&lt;</span><span class="tg">Execution</span> <span class="at">ProcessID</span><span class="tx">=</span><span class="st">"2924"</span> <span class="at">ThreadID</span><span class="tx">=</span><span class="st">"5004"</span><span class="tx">/&gt;</span>
+    <span class="tx">&lt;</span><span class="tg">Channel</span><span class="tx">&gt;</span>Application<span class="tx">&lt;/</span><span class="tg">Channel</span><span class="tx">&gt;</span>
+    <span class="tx">&lt;</span><span class="tg">Computer</span><span class="tx">&gt;</span>DESKTOP-ABC123<span class="tx">&lt;/</span><span class="tg">Computer</span><span class="tx">&gt;</span>
+  <span class="tx">&lt;/</span><span class="tg">System</span><span class="tx">&gt;</span>
+  <span class="tx">&lt;</span><span class="tg">EventData</span><span class="tx">&gt;</span>
+    <span class="tx">&lt;</span><span class="tg">Data</span> <span class="at">Name</span><span class="tx">=</span><span class="st">"RuleId"</span><span class="tx">&gt;</span>eeba1977-569e-4571-b639-7623d8bfec0<span class="tx">&lt;/</span><span class="tg">Data</span><span class="tx">&gt;</span>
+    <span class="cm">&lt;!-- …其余 5 个 Data 节点 --&gt;</span>
+  <span class="tx">&lt;/</span><span class="tg">EventData</span><span class="tx">&gt;</span>
+<span class="tx">&lt;/</span><span class="tg">Event</span><span class="tx">&gt;</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 对话框 overlay（点工具栏「筛选」弹出，覆盖整个画板） -->
+  <div class="overlay" id="dlgOverlay">
+    <div class="dlg">
+        <div class="dlg-head">筛选当前日志 <span class="f">— Setup.evtx</span><span class="x" data-close>✕</span></div>
+        <div class="dlg-tabs"><span class="dlg-tab on">筛选器</span><span class="dlg-tab dis" title="v2 不启用">XML</span></div>
+        <div class="dlg-body">
+          <div class="drow"><span class="lbl">记录时间:</span>
+            <span class="sel"><span>过去 24 小时</span><i>▾</i></span>
+          </div>
+          <div class="drow" style="align-items:flex-start"><span class="lbl">事件级别:</span>
+            <span class="checks">
+              <span class="ck"><input type="checkbox"><span class="dot crit">‼</span>关键</span>
+              <span class="ck"><input type="checkbox" checked><span class="dot err">✕</span>错误</span>
+              <span class="ck"><input type="checkbox"><span class="dot verbose">·</span>详细</span>
+              <span class="ck"><input type="checkbox"><span class="dot warn">⚠</span>警告</span>
+              <span class="ck"><input type="checkbox"><span class="dot info">i</span>信息</span>
+            </span>
+          </div>
+          <div class="drow"><span class="lbl">事件日志:</span>
+            <span class="sel placeholder"><span>&lt;所有日志&gt;</span><i>▾</i></span>
+          </div>
+          <div class="drow"><span class="lbl">事件来源:</span>
+            <span class="sel placeholder"><span>&lt;所有来源&gt;</span><i>▾</i></span>
+          </div>
+          <div class="drow" style="align-items:flex-start"><span class="lbl">事件 ID:</span>
+            <span style="flex:1">
+              <span class="txt" style="display:block">1003, 8198, 8233</span>
+              <span class="hint">输入 ID 号和/或 ID 范围，使用逗号分隔。要排除条件，请先键入减号。例如 1,3,5-99,-76</span>
+              <span class="err-hint">✕ 无法解析的范围：8233-（范围两端必填）</span>
+            </span>
+          </div>
+          <div class="drow"><span class="lbl">任务类别:</span>
+            <span class="sel placeholder"><span>&lt;所有类别&gt;</span><i>▾</i></span>
+          </div>
+          <div class="drow"><span class="lbl">关键字:</span>
+            <span class="sel placeholder"><span>&lt;所有关键字&gt;</span><i>▾</i></span>
+          </div>
+          <div class="drow"><span class="lbl">用户:</span>
+            <span class="sel placeholder"><span>&lt;所有用户&gt;</span><i>▾</i></span>
+          </div>
+          <div class="drow"><span class="lbl">计算机:</span>
+            <span class="sel placeholder"><span>&lt;所有计算机&gt;</span><i>▾</i></span>
+          </div>
+        </div>
+        <div class="dlg-foot">
+          <span class="btn">清除(A)</span><span class="sp"></span>
+          <span class="btn primary" data-close>确定</span>
+          <span class="btn" data-close>取消</span>
+        </div>
+      </div>
+    </div>
+  </div>
+<div class="legend"><span><b>①</b> 筛选 ·N = 启用组数</span><span><b>②</b> chips 可单个移除</span><span><b>③</b> 描述区独立复制钮</span><span><b>④</b> EventData 点击值复制</span><span><b>⑤</b> 拖拽分隔条 / 双击复位</span></div>
+
+<!-- ═══════════ 画板 2：对话框静态全貌 ═══════════ -->
+<h2 class="board-title">画板 2 · 筛选对话框 <span class="tag">静态全貌</span></h2>
+<p class="board-note">画板 1 点「筛选」可弹出同一对话框；此处展示<b>校验失败态</b>（事件 ID 范围缺右端，红字提示、确定不生效）。</p>
+<div class="frame frame-pad" style="padding:30px 0 36px; display:flex; justify-content:center; background: repeating-linear-gradient(45deg,#eef1f5,#eef1f5 10px,#e8ecf1 10px,#e8ecf1 20px)">
+  <div class="dlg" style="box-shadow:0 18px 50px rgba(0,0,0,.28)">
+    <div class="dlg-head">筛选当前日志 <span class="f">— Setup.evtx</span><span class="x">✕</span></div>
+    <div class="dlg-tabs"><span class="dlg-tab on">筛选器</span><span class="dlg-tab dis" title="v2 不启用">XML</span></div>
+    <div class="dlg-body">
+      <div class="drow"><span class="lbl">记录时间:</span>
+        <span class="sel placeholder" style="max-width:190px"><span>任何时间</span><i>▾</i></span>
+      </div>
+      <div class="drow" style="align-items:flex-start"><span class="lbl">事件级别:</span>
+        <span class="checks">
+          <span class="ck"><input type="checkbox"><span class="dot crit">‼</span>关键</span>
+          <span class="ck"><input type="checkbox" checked><span class="dot err">✕</span>错误</span>
+          <span class="ck"><input type="checkbox"><span class="dot verbose">·</span>详细</span>
+          <span class="ck"><input type="checkbox" checked><span class="dot warn">⚠</span>警告</span>
+          <span class="ck"><input type="checkbox"><span class="dot info">i</span>信息</span>
+        </span>
+      </div>
+      <div class="drow"><span class="lbl">事件日志:</span><span class="sel placeholder"><span>&lt;所有日志&gt;</span><i>▾</i></span></div>
+      <div class="drow"><span class="lbl">事件来源:</span><span class="sel"><span>Microsoft-Windows-Kernel-Power</span><i>▾</i></span></div>
+      <div class="drow" style="align-items:flex-start"><span class="lbl">事件 ID:</span>
+        <span style="flex:1">
+          <span class="txt" style="display:block; border-color:#fca5a5; background:#fef2f2">41, 6008, 8233-</span>
+          <span class="err-hint" style="display:block">✕ 无法解析的范围：8233-（范围两端必填）</span>
+        </span>
+      </div>
+      <div class="drow"><span class="lbl">任务类别:</span><span class="sel placeholder"><span>&lt;所有类别&gt;</span><i>▾</i></span></div>
+      <div class="drow"><span class="lbl">关键字:</span><span class="sel placeholder"><span>&lt;所有关键字&gt;</span><i>▾</i></span></div>
+      <div class="drow"><span class="lbl">用户:</span><span class="sel placeholder"><span>&lt;所有用户&gt;</span><i>▾</i></span></div>
+      <div class="drow"><span class="lbl">计算机:</span><span class="sel placeholder"><span>&lt;所有计算机&gt;</span><i>▾</i></span></div>
+    </div>
+    <div class="dlg-foot">
+      <span class="btn">清除(A)</span><span class="sp"></span>
+      <span class="btn primary">确定</span>
+      <span class="btn">取消</span>
+    </div>
+  </div>
+</div>
+<div class="legend"><span><b>①</b> XML 页签占位禁用（非目标）</span><span><b>②</b> 下拉取自 operator_filter_options，会话级缓存</span><span><b>③</b> 校验失败红字在字段下方，确定不生效</span></div>
+
+<!-- ═══════════ 画板 3：状态合集 ═══════════ -->
+<h2 class="board-title">画板 3 · 状态合集 <span class="tag">空态 / 降级</span></h2>
+<p class="board-note">四个必须做对的状态：<b>未选中事件</b>、<b>面板收起</b>、<b>筛选无结果</b>、<b>XML 未包含降级</b>。</p>
+<div class="states">
+  <div class="state-card">
+    <h4>状态 A · 未选中事件（详情空态，分隔条仍可拖拽）</h4>
+    <table class="t">
+      <colgroup><col style="width:44px"><col style="width:66px"><col style="width:182px"><col style="width:250px"><col style="width:86px"><col></colgroup>
+      <thead><tr><th></th><th>级别</th><th>时间</th><th>Provider</th><th>EventID</th><th>类别</th></tr></thead>
+      <tbody><tr><td><span class="dot err">✕</span></td><td class="lvl-err">错误</td><td class="num">2026-07-21 13:55:44</td><td>Microsoft-Windows-Security-SPP</td><td class="num">8198</td><td>0</td></tr></tbody>
+    </table>
+    <div class="detail">
+      <div class="drag"><i></i></div>
+      <div class="dtabs"><span class="dtab on">◧ 常规</span><span class="dtab">⚙ 详细信息</span><span class="rec">选择事件后显示 Record ID</span></div>
+      <div class="empty-panel"><span class="ic">☰</span>选择一条事件查看详情</div>
+    </div>
+  </div>
+
+  <div class="state-card collapse-demo">
+    <h4>状态 B · 详情面板收起（仅剩页签栏 36px，「▴」变「▾」）</h4>
+    <div class="detail" style="border-top:none">
+      <div class="drag"><i></i></div>
+      <div class="dtabs" style="border-top:2px solid var(--primary)">
+        <span class="dtab on">◧ 常规</span>
+        <span class="dtab">⚙ 详细信息</span>
+        <span class="rec">Record ID 748238 · Application</span>
+        <span class="btn" style="padding:2px 9px;font-size:11.5px">▾ 展开</span>
+      </div>
+    </div>
+    <div style="height:52px; background:var(--bg-soft); display:flex; align-items:center; justify-content:center; color:var(--ink-3); font-size:11.5px">↑ 事件列表获得最大纵向空间</div>
+  </div>
+
+  <div class="state-card">
+    <h4>状态 C · 筛选无结果（chips 保留，便于快速移除条件）</h4>
+    <div class="chips">
+      <span class="lbl">已启用筛选：</span>
+      <span class="chip red">级别: 关键 <span class="x">✕</span></span>
+      <span class="chip gray">来源: Sysmon <span class="x">✕</span></span>
+      <span class="chip clear">清除全部</span>
+    </div>
+    <div class="empty-table"><b>无匹配事件</b>当前筛选条件下没有事件 —— 移除上方 chips 或打开「筛选」放宽条件</div>
+  </div>
+
+  <div class="state-card">
+    <h4>状态 D · XML 未包含（解析时未勾选「包含原始 XML」）</h4>
+    <div class="dtabs">
+      <span class="dtab">◧ 常规</span>
+      <span class="dtab on">⚙ 详细信息</span>
+      <span class="subseg"><span>友好视图</span><span class="on">XML 视图</span></span>
+      <span class="rec">Record ID 748238 · Application</span>
+    </div>
+    <div class="degrade">⚠ 解析时未包含原始 XML —— 重新分析并勾选「包含原始 XML」后可用。下方仍可查看已解析的 EventData。</div>
+    <table class="dtable" style="margin-top:0">
+      <tr><th>RuleId</th><td class="mono">eeba1977-569e-4571-b639-7623d8bfec0</td></tr>
+      <tr><th>Action</th><td>AutoActivate</td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- ═══════════ 画板 4：统计入口 ═══════════ -->
+<h2 class="board-title">画板 4 · 统计视图入口 <span class="tag">本次不改版</span></h2>
+<div class="frame"><div class="stat-note">「📊 统计」视图沿用现有 StatsPanel，本次设计不涉及 —— 工具栏切换控件样式以画板 1 为准。</div></div>
+
+<script>
+  (function () {
+    var frame = document.getElementById("frameA");
+    if (!frame) return;
+
+    // 详情页签切换
+    var tabs = frame.querySelectorAll(".dtab");
+    var subSeg = document.getElementById("subSeg");
+    var subBtns = subSeg.querySelectorAll("[data-sub]");
+    function showBody(name) {
+      frame.querySelectorAll(".dbody").forEach(function (b) {
+        b.style.display = b.getAttribute("data-body") === name ? "" : "none";
+      });
+    }
+    tabs.forEach(function (t) {
+      t.addEventListener("click", function () {
+        tabs.forEach(function (x) { x.classList.remove("on"); });
+        t.classList.add("on");
+        var isDetail = t.getAttribute("data-tab") === "detail";
+        subSeg.style.display = isDetail ? "" : "none";
+        if (isDetail) { subBtns.forEach(function (s) { s.classList.remove("on"); }); subBtns[0].classList.add("on"); showBody("friendly"); }
+        else showBody("general");
+      });
+    });
+    subBtns.forEach(function (s) {
+      s.addEventListener("click", function () {
+        subBtns.forEach(function (x) { x.classList.remove("on"); });
+        s.classList.add("on");
+        showBody(s.getAttribute("data-sub"));
+      });
+    });
+
+    // 收起 / 展开
+    var panel = document.getElementById("detailPanel");
+    var btnCollapse = document.getElementById("btnCollapse");
+    var lastH = panel.style.height;
+    btnCollapse.addEventListener("click", function () {
+      if (panel.style.height !== "36px") {
+        lastH = panel.style.height;
+        panel.style.height = "36px";
+        btnCollapse.textContent = "▾ 展开";
+        frame.querySelectorAll(".dbody").forEach(function (b) { b.style.height = "0"; });
+      } else {
+        panel.style.height = lastH;
+        btnCollapse.textContent = "▴ 收起";
+        frame.querySelectorAll(".dbody").forEach(function (b) { b.style.height = "calc(100% - 33px)"; });
+      }
+    });
+
+    // 拖拽调高（双击复位 280）
+    var drag = document.getElementById("dragHandle");
+    var frameTop = null;
+    drag.addEventListener("mousedown", function (e) {
+      e.preventDefault();
+      drag.classList.add("on");
+      frameTop = frame.getBoundingClientRect().top;
+      function move(ev) {
+        var h = Math.min(560, Math.max(36, ev.clientY - frameTop));
+        panel.style.height = h + "px";
+        frame.querySelectorAll(".dbody").forEach(function (b) { b.style.height = "calc(100% - 33px)"; });
+      }
+      function up() {
+        drag.classList.remove("on");
+        document.removeEventListener("mousemove", move);
+        document.removeEventListener("mouseup", up);
+      }
+      document.addEventListener("mousemove", move);
+      document.addEventListener("mouseup", up);
+    });
+    drag.addEventListener("dblclick", function () {
+      panel.style.height = "280px";
+      btnCollapse.textContent = "▴ 收起";
+    });
+
+    // 对话框开关
+    var overlay = document.getElementById("dlgOverlay");
+    document.getElementById("btnFilter").addEventListener("click", function () { overlay.classList.add("open"); });
+    overlay.querySelectorAll("[data-close]").forEach(function (el) {
+      el.addEventListener("click", function () { overlay.classList.remove("open"); });
+    });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") overlay.classList.remove("open"); });
+
+    // 预设菜单
+    var pop = document.getElementById("popPreset");
+    document.getElementById("btnPreset").addEventListener("click", function (e) { e.stopPropagation(); pop.classList.toggle("open"); });
+    document.addEventListener("click", function () { pop.classList.remove("open"); });
+
+    // 复制按钮演示反馈
+    frame.querySelectorAll("[data-copy]").forEach(function (c) {
+      c.addEventListener("click", function () {
+        var old = c.textContent;
+        c.textContent = "✓ 已复制";
+        setTimeout(function () { c.textContent = old; }, 900);
+      });
+    });
+  })();
+</script>
+</body>
+</html>

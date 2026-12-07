@@ -1,0 +1,21 @@
+{
+  "_comment": "stage-09 苛性证据包预期行为表。每个成员的实际结局 === 期望结局；_package 描述整包。结局枚举：ok / member-error / package-error。以迁移后现状实际行为为准填写（数据驱动，测试消费本文件断言）。",
+  "_package": "ok",
+  "sources": {
+    "data/members.csv": "ok",
+    "logs/notes.txt": "ok",
+    "meta/meta.json": "ok",
+    "config/normal.reg": "ok",
+    "data/ghost.csv": "member-error",
+    "data/weird.dat": "member-error",
+    "../escape.csv": "member-error"
+  },
+  "_notes": {
+    "../escape.csv": "csv 算子无路径穿越防护：root/../escape.csv 现指向解压目录外；因目标文件不存在而报 Io 错误（member-error）。若外部恰好存在同名文件则会被读取——安全隐患，循环后工作。",
+    "data/weird.dat": "扩展名 .dat 无算子认领，module=nosuchop 也不存在；路由失败先于文件存在性检查。",
+    "known_limitations": [
+      "会话只增不减：SessionStore 无 remove/evict/close API（见计划文档 §8）",
+      "算子临时目录靠进程退出时 Drop 清理（见计划文档 §8）"
+    ]
+  }
+}

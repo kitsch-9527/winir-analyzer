@@ -1,0 +1,38 @@
+# 对拍豁免清单（allowlist）
+#
+# 归一化后仍出现、且确认属于**预期内差异**的条目才允许登记在这里。
+# 每个条目必须附理由注释；无理由的条目视为违规。
+#
+# 格式（TOML 数组表）:
+# [[allow]]
+# file = "文件名或 glob（相对输出目录）"
+# pattern = "该文件中允许存在差异的正则（对归一化后的文本逐行匹配）"
+# reason = "为什么这个差异是预期内的"
+#
+# 示例（正式豁免时取消注释并修改）:
+# [[allow]]
+# file = "events.db.dump"
+# pattern = '^INSERT INTO "events" VALUES\(\d+,.*$'
+# reason = "SQLite .dump 的 rowid 序号在空页复用时可能不同，逻辑数据一致"
+
+# 当前为空：任何归一化后 diff 均为硬失败。
+
+[[allow]]
+file = "*.parse.json"
+pattern = "Parse error: "
+reason = "新侧 OperatorError 经 thiserror Display 输出枚举变体前缀（error.rs #[error(\"Parse error: {0}\")]），旧侧 command 返回裸 String；剥离前缀后错误语义文本逐字一致（csv crate 两侧同 1.3），属 SDK 错误契约包装而非行为回归"
+
+[[allow]]
+file = "*.preview.json"
+pattern = "Parse error: "
+reason = "同 *.parse.json：新侧 OperatorError::Parse 的 thiserror 枚举前缀，剥离后错误语义文本逐字一致（regashii 解析器同版本同消息）"
+
+[[allow]]
+file = "broken.reg.*.json"
+pattern = "Internal error: "
+reason = "树动作对不存在路径的报错：新侧 OperatorError::Internal 的枚举前缀（resolve_path 返回 Internal(\"路径不存在: ...\")），旧侧为裸 String；错误语义文本逐字一致"
+
+[[allow]]
+file = "broken.json"
+pattern = "Internal error: "
+reason = "json 加载失败路径：新侧 json_operator 把裸 String 错误包成 OperatorError::Internal（Display 加枚举前缀），旧命令直接透传 String；剥离前缀后语义文本逐字一致。（原文误写为 hrlog——2026-09-18 随 hrlog 下线一并订正）"

@@ -1,0 +1,77 @@
+# dependencies (bun install)
+node_modules
+
+# output
+out
+dist
+*.tgz
+
+# code coverage
+coverage
+*.lcov
+
+# logs
+logs
+_.log
+report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
+
+# dotenv environment variable files
+.env
+.env.development.local
+.env.test.local
+.env.production.local
+.env.local
+
+# caches
+.eslintcache
+.cache
+*.tsbuildinfo
+
+# IntelliJ based IDEs
+.idea
+
+# Finder (MacOS) folder config
+.DS_Store
+
+# Solid Start / Vinxi / Nitro (apps/gui)
+apps/gui/.output
+apps/gui/.vinxi
+apps/gui/app.config.timestamp_*.js
+apps/gui/vitest.config.ts.timestamp-*.mjs
+
+# Rust build artifacts (Windows PDB files)
+*.pdb
+
+# Tauri / Rust
+apps/gui/src-tauri/target
+apps/gui/src-tauri/bindings
+apps/render-verify/target
+crates/hotech_log_summary/target
+crates/hotech-evtx/target
+crates/hotech_evtx/target
+
+# graphflow build output
+graphflow-out/
+
+# 迁移测试大样本（脚本重建，不入库）
+tests/fixtures/evtx/
+tests/fixtures/hrlog/
+out/
+
+# 迁移测试大样本（stage-05 实际使用目录）
+tests/fixtures/large/
+crates/evtx-tools-core/target
+crates/hotech-operator-sdk/target
+crates/hotech-operator-sdk/Cargo.lock
+
+# Local development records and optional reference databases
+/.agents/
+/.agent-teams/
+/skills-lock.json
+/crates/hotech-evtx/
+/apps/gui/src-tauri/gen/schemas/
+/apps/gui/e2e/e2e-report/
+/docs/execution/
+/docs/execution-plan.json
+/docs/handoff/
+/docs/handoffs/
