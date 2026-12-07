@@ -67,7 +67,7 @@ bun 唯一包管理器，pnpm/pkg 已清理。
 | EVTX | **path 引用上游 `E:\Code\evet\evtx-tools\evtx-tools-core` 真身**（2026-10-05 起 vendor 副本退役删除；上游 R36+ 性能优化与 R44+ 索引/白名单即时生效；渲染语义修正一律先落上游再引用，勿再建 vendor） |
 | 归档 | zip 2 |
 | **算子契约** | `crates/hotech-operator-sdk`（`Operator` trait + `OperatorError`），算法全在该 trait 后面 |
-| workspace crates | `crates/hotech_evtx` + `hotech_log_summary`（0.11.2 摘要旁路）；`evtx-tools-core` 改为 path 引用上游 `../../../../evet/evtx-tools/evtx-tools-core`（vendor 已删，勿复活） |
+| workspace crates | `crates/hotech_evtx` + `hotech_log_summary`（0.11.2 摘要旁路）；`evtx-tools-core` 通过 Git 引用 [evtx-tools](https://github.com/kitsch-9527/evtx-tools)，版本固定在桌面端 Cargo.toml 的 rev |
 | Tauri 插件（Rust） | `tauri-plugin-dialog` 2.7 + `tauri-plugin-fs` 2 + `tauri-plugin-opener` 2（注册于 `src-tauri/src/lib.rs`） |
 | 哈希 | ring 0.17（SHA1） |
 

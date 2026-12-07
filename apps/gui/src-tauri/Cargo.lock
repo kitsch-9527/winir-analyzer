@@ -1423,7 +1423,7 @@ dependencies = [
 [[package]]
 name = "evtx-tools-core"
 version = "0.1.0"
-source = "git+https://github.com/kitsch-9527/evtx-tools?rev=c739864b5831f7189f98643c9ba0a192a6843eb5#c739864b5831f7189f98643c9ba0a192a6843eb5"
+source = "git+https://github.com/kitsch-9527/evtx-tools?rev=802bba88e39393b70de843bfb901d99c0114007b#802bba88e39393b70de843bfb901d99c0114007b"
 dependencies = [
  "chrono",
  "csv",

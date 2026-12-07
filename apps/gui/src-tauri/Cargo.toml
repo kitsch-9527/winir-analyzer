@@ -22,7 +22,7 @@ mimalloc = "0.1"
 hotech_evtx = { path = "../../../crates/hotech_evtx" }
 hotech_log_summary = { path = "../../../crates/hotech_log_summary" }
 # 固定解析器版本，确保开发环境与 CI 使用相同的事件渲染逻辑。
-evtx-tools-core = { git = "https://github.com/kitsch-9527/evtx-tools", rev = "c739864b5831f7189f98643c9ba0a192a6843eb5" }
+evtx-tools-core = { git = "https://github.com/kitsch-9527/evtx-tools", rev = "802bba88e39393b70de843bfb901d99c0114007b" }
 hotech-operator-sdk = { path = "../../../crates/hotech-operator-sdk" }
 uuid = { version = "1", features = ["v4"] }
 tauri = { version = "2", features = [] }
