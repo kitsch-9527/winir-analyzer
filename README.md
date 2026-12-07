@@ -60,4 +60,4 @@ cargo test --locked --manifest-path apps/render-verify/Cargo.toml
 cargo test --locked --manifest-path apps/gui/src-tauri/Cargo.toml
 ```
 
-[发布整理记录](docs/open-source-plan.md) · [工作流](.github/workflows/test.yml) · [上游证据包规范](https://github.com/kitsch-9527/winir-toolbox/blob/37e7111eac5b4762cf87f201f57378e3843c5889/docs/evidence-package.md)
+[工作流](.github/workflows/test.yml) · [上游证据包规范](https://github.com/kitsch-9527/winir-toolbox/blob/37e7111eac5b4762cf87f201f57378e3843c5889/docs/evidence-package.md)
