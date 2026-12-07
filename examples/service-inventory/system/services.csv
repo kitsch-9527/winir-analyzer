@@ -1,0 +1,9 @@
+服务,状态,启动类型,账户
+EventLog,Running,Automatic,LocalService
+Winmgmt,Running,Automatic,LocalSystem
+Schedule,Running,Automatic,LocalSystem
+W32Time,Stopped,Manual,LocalService
+Dnscache,Running,Automatic,NetworkService
+Spooler,Stopped,Disabled,LocalSystem
+BITS,Stopped,Manual,LocalSystem
+CryptSvc,Running,Automatic,NetworkService

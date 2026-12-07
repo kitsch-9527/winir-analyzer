@@ -28,3 +28,11 @@ test("indexes a WinIR v3 report from either entry point", async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("the README demo reports a successful service inventory collection", () => {
+  const demo = Bun.spawnSync([process.execPath, "apps/cli/index.ts", "examples/service-inventory"]);
+  expect(demo.exitCode).toBe(0);
+  expect(JSON.parse(demo.stdout.toString()).sources).toMatchObject([
+    { path: "system/services.csv", status: "passed", render: "csv-table" },
+  ]);
+});

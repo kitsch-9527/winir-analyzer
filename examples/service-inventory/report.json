@@ -1,0 +1,25 @@
+{
+  "config_name": "Windows Service Inventory",
+  "time": "2026-01-01T00:00:00Z",
+  "total_seconds": 0,
+  "summary": {
+    "total": 1,
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0
+  },
+  "sources": [
+    {
+      "path": "system/services.csv",
+      "module": "services",
+      "label": "Windows 服务清单",
+      "render": "csv-table",
+      "badge": 0,
+      "duration": 0,
+      "summary": "8 个服务 · 合成样本",
+      "error": ""
+    }
+  ],
+  "variables": {},
+  "renderer_version": 3
+}
